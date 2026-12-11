@@ -15,6 +15,7 @@ export interface OMHour {
   wind: number;
   gust: number;
   windDeg: number;
+  /** Mean sea-level pressure, hPa — the same quantity OpenWeather reports. */
   pressure: number;
   humidity: number;
   visibility: number; // meters
@@ -169,7 +170,7 @@ export async function getOpenMeteo(
   const windUnit = units === "metric" ? "ms" : "mph";
   const url =
     `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
-    `&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,visibility,uv_index,cloud_cover,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,surface_pressure,is_day` +
+    `&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,visibility,uv_index,cloud_cover,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,pressure_msl,is_day` +
     `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,wind_direction_10m_dominant,uv_index_max,sunrise,sunset` +
     `&forecast_days=10&timeformat=unixtime&timezone=auto` +
     `&temperature_unit=${tempUnit}&wind_speed_unit=${windUnit}`;
@@ -192,7 +193,10 @@ export async function getOpenMeteo(
       wind: h.wind_speed_10m[i] ?? 0,
       gust: h.wind_gusts_10m?.[i] ?? 0,
       windDeg: h.wind_direction_10m[i] ?? 0,
-      pressure: h.surface_pressure?.[i] ?? 0,
+      /* MSL, not `surface_pressure`: OpenWeather reports sea-level pressure, and
+         comparing a station pressure against it made the chart read ~5 hPa off
+         the figure printed beside it. */
+      pressure: h.pressure_msl?.[i] ?? 0,
       humidity: h.relative_humidity_2m?.[i] ?? 0,
       visibility: h.visibility?.[i] ?? 0,
       uv: h.uv_index?.[i] ?? 0,
@@ -224,4 +228,48 @@ export async function getOpenMeteo(
   });
 
   return { hourly, daily, utcOffset: d.utc_offset_seconds ?? 0 };
+}
+
+/**
+ * Air quality from Open-Meteo.
+ *
+ * OpenWeather's 1–5 index cannot be turned into the 0–500 AQI Chinese readers
+ * expect, and its ozone field comes back as 0 for some Chinese grid cells. This
+ * endpoint returns the six pollutants in µg/m³, so lib/aqi.ts can do the
+ * standard calculation properly.
+ */
+export interface OMAir {
+  pm2_5: number;
+  pm10: number;
+  o3: number;
+  no2: number;
+  so2: number;
+  co: number;
+}
+
+export async function getAirQuality(lat: number, lon: number): Promise<OMAir> {
+  const url =
+    `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}` +
+    `&current=pm2_5,pm10,ozone,nitrogen_dioxide,sulphur_dioxide,carbon_monoxide`;
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`Open-Meteo air quality ${r.status}`);
+  const j = (await r.json()) as {
+    current?: {
+      pm2_5?: number;
+      pm10?: number;
+      ozone?: number;
+      nitrogen_dioxide?: number;
+      sulphur_dioxide?: number;
+      carbon_monoxide?: number;
+    };
+  };
+  const c = j.current ?? {};
+  return {
+    pm2_5: c.pm2_5 ?? 0,
+    pm10: c.pm10 ?? 0,
+    o3: c.ozone ?? 0,
+    no2: c.nitrogen_dioxide ?? 0,
+    so2: c.sulphur_dioxide ?? 0,
+    co: c.carbon_monoxide ?? 0,
+  };
 }

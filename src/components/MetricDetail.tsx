@@ -19,24 +19,23 @@ import type { CurrentWeather, DailySummary } from "@/lib/weather";
 import { degToCompass, weatherImage, weatherImageFromIcon } from "@/lib/weather";
 import { weatherImageForWmo } from "@/lib/openmeteo";
 import { formatTimeL, formatHourL, type Lang } from "@/lib/i18n";
+import { categoryLabel } from "@/lib/aqi";
+import arrowUp from "@/assets/icons/arrow-0.png";
+import arrowDown from "@/assets/icons/arrow-180.png";
 import {
-  convertWind, windUnitLabel, convertPressure, convertDistance,
-  convertPrecip, resolveTemperatureUnit,
+  convertWind,
+  windUnitLabel,
+  convertPressure,
+  convertDistance,
+  convertPrecip,
+  resolveTemperatureUnit,
   type UnitSettings,
 } from "@/lib/locations-store";
 
 type T = ReturnType<typeof import("@/lib/i18n").makeT>;
 
 export type MetricKey =
-  | "conditions"
-  | "uv"
-  | "wind"
-  | "precip"
-  | "humidity"
-  | "visibility"
-  | "pressure"
-  | "sun"
-  | "aqi";
+  "conditions" | "uv" | "wind" | "precip" | "humidity" | "visibility" | "pressure" | "sun" | "aqi";
 
 const HOUR = 3600;
 
@@ -112,8 +111,7 @@ function niceTicks(min: number, max: number): number[] {
   const rawStep = span / 4;
   const mag = Math.pow(10, Math.floor(Math.log10(rawStep || 1)));
   const norm = rawStep / mag; // ∈ [1, 10)
-  const niceNorm =
-    norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10;
+  const niceNorm = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10;
   const step = niceNorm * mag;
   const lo = Math.floor(min / step) * step;
   const hi = Math.ceil(max / step) * step;
@@ -136,17 +134,17 @@ function niceTicks(min: number, max: number): number[] {
 const TEMP_RAMP: { t: number; c: string }[] = [
   { t: -20, c: "#172554" }, // 极寒：深蓝(比参考表更低 → 更深)
   { t: -10, c: "#1E3A8A" }, // 深 蓝
-  { t: -5,  c: "#1D4ED8" },
-  { t: 0,   c: "#2563EB" }, // 蓝
-  { t: 5,   c: "#38BDF8" }, // 天蓝 (匹配 12月/1月 条)
-  { t: 10,  c: "#2DD4BF" }, // 青 (匹配 3月 条)
-  { t: 15,  c: "#6EE7B7" }, // 薄荷绿 (匹配 11月 条)
-  { t: 20,  c: "#BEF264" }, // 黄绿
-  { t: 25,  c: "#FACC15" }, // 金黄 (匹配 5月 条)
-  { t: 30,  c: "#F97316" }, // 橙 (匹配 6月/9月 条)
-  { t: 35,  c: "#EF4444" }, // 红 (匹配 7月/8月 条)
-  { t: 40,  c: "#B91C1C" }, // 深红 (比参考表更高 → 更深)
-  { t: 50,  c: "#7F1D1D" }, // 极热
+  { t: -5, c: "#1D4ED8" },
+  { t: 0, c: "#2563EB" }, // 蓝
+  { t: 5, c: "#38BDF8" }, // 天蓝 (匹配 12月/1月 条)
+  { t: 10, c: "#2DD4BF" }, // 青 (匹配 3月 条)
+  { t: 15, c: "#6EE7B7" }, // 薄荷绿 (匹配 11月 条)
+  { t: 20, c: "#BEF264" }, // 黄绿
+  { t: 25, c: "#FACC15" }, // 金黄 (匹配 5月 条)
+  { t: 30, c: "#F97316" }, // 橙 (匹配 6月/9月 条)
+  { t: 35, c: "#EF4444" }, // 红 (匹配 7月/8月 条)
+  { t: 40, c: "#B91C1C" }, // 深红 (比参考表更高 → 更深)
+  { t: 50, c: "#7F1D1D" }, // 极热
 ];
 
 export function temperatureStrokeColor(celsius: number): string {
@@ -161,8 +159,12 @@ export function temperatureStrokeColor(celsius: number): string {
       // hex → rgb 线性插值
       const ah = parseInt(a.c.slice(1), 16);
       const bh = parseInt(b.c.slice(1), 16);
-      const ar = (ah >> 16) & 255, ag = (ah >> 8) & 255, ab = ah & 255;
-      const br = (bh >> 16) & 255, bg = (bh >> 8) & 255, bb = bh & 255;
+      const ar = (ah >> 16) & 255,
+        ag = (ah >> 8) & 255,
+        ab = ah & 255;
+      const br = (bh >> 16) & 255,
+        bg = (bh >> 8) & 255,
+        bb = bh & 255;
       const r = Math.round(ar + (br - ar) * f);
       const g = Math.round(ag + (bg - ag) * f);
       const bl = Math.round(ab + (bb - ab) * f);
@@ -278,7 +280,16 @@ function Chart({
     const smoothSegments = (pts: { h: number; v: number }[]) => {
       /* 返回每条单独贝塞尔段的 { d, midV, midX, xStart, xEnd } */
       const n = pts.length;
-      if (n < 2) return [] as { d: string; midV: number; midX: number; x0: number; x1: number; v0: number; v1: number }[];
+      if (n < 2)
+        return [] as {
+          d: string;
+          midV: number;
+          midX: number;
+          x0: number;
+          x1: number;
+          v0: number;
+          v1: number;
+        }[];
       const px = pts.map((p) => x(p.h));
       const py = pts.map((p) => y(p.v));
       const dx: number[] = [];
@@ -293,7 +304,11 @@ function Chart({
       }
       m.push(slope[n - 2]);
       for (let i = 0; i < n - 1; i++) {
-        if (slope[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+        if (slope[i] === 0) {
+          m[i] = 0;
+          m[i + 1] = 0;
+          continue;
+        }
         const a = m[i] / slope[i];
         const b = m[i + 1] / slope[i];
         const s = a * a + b * b;
@@ -303,7 +318,15 @@ function Chart({
           m[i + 1] = t * b * slope[i];
         }
       }
-      const out: { d: string; midV: number; midX: number; x0: number; x1: number; v0: number; v1: number }[] = [];
+      const out: {
+        d: string;
+        midV: number;
+        midX: number;
+        x0: number;
+        x1: number;
+        v0: number;
+        v1: number;
+      }[] = [];
       for (let i = 0; i < n - 1; i++) {
         const third = dx[i] / 3;
         const d = `M${px[i].toFixed(1)} ${py[i].toFixed(1)} C${(px[i] + third).toFixed(1)} ${(py[i] + m[i] * third).toFixed(1)} ${(px[i + 1] - third).toFixed(1)} ${(py[i + 1] - m[i + 1] * third).toFixed(1)} ${px[i + 1].toFixed(1)} ${py[i + 1].toFixed(1)}`;
@@ -317,15 +340,17 @@ function Chart({
       if (!segments.length) return "";
       // 第一条段保留完整 M...C...，后续段只保留 C... (去掉 M 起始坐标)
       // 这样拼接后整条路径是连续的，不会因为多次 M 而断开
-      return segments
-        .map((s, i) => (i === 0 ? s.d : s.d.replace(/^M[\d.\- ]+ /, "")))
-        .join(" ");
+      return segments.map((s, i) => (i === 0 ? s.d : s.d.replace(/^M[\d.\- ]+ /, ""))).join(" ");
     };
     const { past, future } = (() => {
-      if (nowHour === undefined || bars) return { past: [] as { h: number; v: number }[], future: closed };
+      if (nowHour === undefined || bars)
+        return { past: [] as { h: number; v: number }[], future: closed };
       const before: { h: number; v: number }[] = [];
       let i = 0;
-      while (i < closed.length && closed[i].h < nowHour) { before.push(closed[i]); i++; }
+      while (i < closed.length && closed[i].h < nowHour) {
+        before.push(closed[i]);
+        i++;
+      }
       if (i === 0) return { past: [] as { h: number; v: number }[], future: closed };
       if (i >= closed.length) return { past: closed, future: [] as { h: number; v: number }[] };
       const a = closed[i - 1];
@@ -339,7 +364,9 @@ function Chart({
     const futureD = smoothLine(futureSegs);
     const splitX = past.length ? x(past[past.length - 1].h) : 0;
     const pastFill = pastD ? `${pastD} L${splitX.toFixed(1)} ${height} L0 ${height} Z` : "";
-    const futureFill = futureD ? `${futureD} L${width} ${height} L${(future.length ? x(future[0].h) : 0).toFixed(1)} ${height} Z` : "";
+    const futureFill = futureD
+      ? `${futureD} L${width} ${height} L${(future.length ? x(future[0].h) : 0).toFixed(1)} ${height} Z`
+      : "";
     const pastColor = `color-mix(in oklab, ${color} 72%, black)`;
 
     /* 对比曲线：补上 0/24 两端，单调平滑，不切分也不填充。 */
@@ -370,7 +397,9 @@ function Chart({
 
   /* 吸附到最近的真实小时点 */
   const snap = (h: number) =>
-    points.length ? points.reduce((best, p) => (Math.abs(p.h - h) < Math.abs(best.h - h) ? p : best)) : null;
+    points.length
+      ? points.reduce((best, p) => (Math.abs(p.h - h) < Math.abs(best.h - h) ? p : best))
+      : null;
   const scrubPoint = scrubH === null ? null : snap(scrubH);
 
   const scrubFromEvent = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -390,9 +419,10 @@ function Chart({
   };
 
   // 浮动气泡：匹配 hour，拼装成 DOM。scrub 过程只有这里的 style/内容更新，SVG 不动。
-  const scrubMatchedHour = scrubPoint && dayHours && tz !== undefined
-    ? dayHours.find((h) => localParts(h.dt, tz).hour === Math.round(scrubPoint.h))
-    : undefined;
+  const scrubMatchedHour =
+    scrubPoint && dayHours && tz !== undefined
+      ? dayHours.find((h) => localParts(h.dt, tz).hour === Math.round(scrubPoint.h))
+      : undefined;
 
   /* ── 核心：放弃 pr-8 + absolute 轴的混合基准，改用 flex 两列布局 ──
    *  之前的问题：
@@ -412,10 +442,7 @@ function Chart({
     /* pointer 现在绑在 flex-1 左列上；该列宽 = rect.width，
        没有任何 padding-right，所以直接 (x - left) / width 就是正确 0~1 分数。 */
     const rect = e.currentTarget.getBoundingClientRect();
-    const fraction = Math.min(
-      Math.max((e.clientX - rect.left) / Math.max(rect.width, 1), 0),
-      1,
-    );
+    const fraction = Math.min(Math.max((e.clientX - rect.left) / Math.max(rect.width, 1), 0), 1);
     setScrubH(fraction * 24);
   };
 
@@ -484,7 +511,8 @@ function Chart({
                       let hi = points.length - 1;
                       while (lo < hi - 1) {
                         const mid = (lo + hi) >> 1;
-                        if (points[mid].h <= hh) lo = mid; else hi = mid;
+                        if (points[mid].h <= hh) lo = mid;
+                        else hi = mid;
                       }
                       const a = points[lo];
                       const b = points[hi];
@@ -530,7 +558,13 @@ function Chart({
 
                       {/* 未来填充 - 垂直透明度蒙板 (顶部=白/不透明, 底部=黑/透明) */}
                       <mask id={`${gid}-mask-future`}>
-                        <rect x="0" y="0" width={width} height={height} fill={`url(#${gid}-mask-future-grad)`} />
+                        <rect
+                          x="0"
+                          y="0"
+                          width={width}
+                          height={height}
+                          fill={`url(#${gid}-mask-future-grad)`}
+                        />
                       </mask>
                       <linearGradient id={`${gid}-mask-future-grad`} x1="0" y1="0" x2="0" y2="1">
                         <stop offset="0%" stopColor="#fff" stopOpacity="0.72" />
@@ -539,7 +573,13 @@ function Chart({
 
                       {/* 过去填充 - 垂直透明度蒙板 (整体透明度再打 6 折) */}
                       <mask id={`${gid}-mask-past`}>
-                        <rect x="0" y="0" width={width} height={height} fill={`url(#${gid}-mask-past-grad)`} />
+                        <rect
+                          x="0"
+                          y="0"
+                          width={width}
+                          height={height}
+                          fill={`url(#${gid}-mask-past-grad)`}
+                        />
                       </mask>
                       <linearGradient id={`${gid}-mask-past-grad`} x1="0" y1="0" x2="0" y2="1">
                         <stop offset="0%" stopColor="#fff" stopOpacity="0.43" />
@@ -754,9 +794,7 @@ function Chart({
               {(() => {
                 const hiFrac = y(extremes.hi.v) / height;
                 const flipDown = hiFrac < 0.22;
-                const hiColor = valueToStrokeColor
-                  ? valueToStrokeColor(extremes.hi.v)
-                  : color;
+                const hiColor = valueToStrokeColor ? valueToStrokeColor(extremes.hi.v) : color;
                 return (
                   <>
                     <span
@@ -788,9 +826,7 @@ function Chart({
                 (() => {
                   const loFrac = y(extremes.lo.v) / height;
                   const flipUp = loFrac > 0.78;
-                  const loColor = valueToStrokeColor
-                    ? valueToStrokeColor(extremes.lo.v)
-                    : color;
+                  const loColor = valueToStrokeColor ? valueToStrokeColor(extremes.lo.v) : color;
                   return (
                     <>
                       <span
@@ -851,10 +887,7 @@ function Chart({
                   <div className="mt-0.5 flex items-center justify-center gap-1.5">
                     {scrubShowWeather && scrubMatchedHour && (
                       <img
-                        src={weatherImageForWmo(
-                          scrubMatchedHour.code,
-                          !scrubMatchedHour.isDay,
-                        )}
+                        src={weatherImageForWmo(scrubMatchedHour.code, !scrubMatchedHour.isDay)}
                         alt=""
                         className="h-5 w-5 object-contain"
                       />
@@ -900,6 +933,10 @@ function Chart({
   );
 }
 
+/* Same cut-off the pressure tile uses, so a 0.5 hPa rise can't be "rising" in
+   one place and "steady" in the other. */
+export const TREND_EPS = 0.4;
+
 export function MetricDetail({
   metric,
   onClose,
@@ -912,6 +949,7 @@ export function MetricDetail({
   unitSettings,
   cur,
   air,
+  pressureTrend,
 }: {
   metric: MetricKey;
   onClose: () => void;
@@ -927,6 +965,8 @@ export function MetricDetail({
   unitSettings: UnitSettings;
   cur: CurrentWeather;
   air?: { aqi: number; pm2_5: number; pm10: number; o3: number };
+  /** Same figure the pressure tile shows — one trend, computed once. */
+  pressureTrend?: number;
 }) {
   const [key, setKey] = useState<MetricKey>(metric);
   const [dayIdx, setDayIdx] = useState(0);
@@ -950,7 +990,7 @@ export function MetricDetail({
 
   const tempUnit = resolveTemperatureUnit(unitSettings, units);
   const toDisplayTemp = (celsius: number) => {
-    if (tempUnit === "f") return Math.round(celsius * 9 / 5 + 32);
+    if (tempUnit === "f") return Math.round((celsius * 9) / 5 + 32);
     return Math.round(celsius);
   };
   const tempSuffix = tempUnit === "f" ? "°F" : "°";
@@ -970,9 +1010,15 @@ export function MetricDetail({
   const nowHourFrac = localParts(cur.dt, tz).hour + (cur.dt % 3600) / 3600;
   const chartNowHour = dayIdx === 0 ? nowHourFrac : undefined;
   /* 由当天首个数据点反推当天 0 点的时间戳，把 0–24 的小时数还原成时刻文案。 */
-  const dayStart = dayHours.length ? dayHours[0].dt - localParts(dayHours[0].dt, tz).hour * 3600 : 0;
-  const chartHourLabel = (hour: number) => formatHourL(dayStart + Math.round(hour) * 3600, tz, lang);
+  const dayStart = dayHours.length
+    ? dayHours[0].dt - localParts(dayHours[0].dt, tz).hour * 3600
+    : 0;
+  const chartHourLabel = (hour: number) =>
+    formatHourL(dayStart + Math.round(hour) * 3600, tz, lang);
   const copy = (zh: string, en: string) => (lang === "zh" ? zh : en);
+  /* 选中今天以外的日子时，文案不能说「今天」。 */
+  const dayWord = dayIdx === 0 ? copy("今天", "today") : copy("当天", "that day");
+  const isSelectedToday = dayIdx === 0;
   const dateLabel = day
     ? (() => {
         const parts = localParts(day.dt, tz);
@@ -992,28 +1038,58 @@ export function MetricDetail({
     { k: "pressure", icon: <Gauge />, label: T.t("pressure") },
     { k: "sun", icon: <SunriseIcon />, label: T.t("sunrise") },
   ];
-  const heading = key === "aqi"
-    ? { icon: <span className="text-xs font-bold">AQI</span>, label: T.t("airQuality") }
-    : metrics.find((item) => item.k === key) ?? metrics[0];
+  const heading =
+    key === "aqi"
+      ? { icon: <span className="text-xs font-bold">AQI</span>, label: T.t("airQuality") }
+      : (metrics.find((item) => item.k === key) ?? metrics[0]);
 
-  const uvLevel = (value: number) => value < 3 ? T.t("uvLow") : value < 6 ? T.t("uvModerate") : value < 8 ? T.t("uvHigh") : value < 11 ? T.t("uvVeryHigh") : T.t("uvExtreme");
-  const visibilityLevel = (km: number) => km < 2 ? T.t("visPoor") : km < 8 ? T.t("visFair") : km < 15 ? T.t("visGood") : T.t("visVeryGood");
+  const uvLevel = (value: number) =>
+    value < 3
+      ? T.t("uvLow")
+      : value < 6
+        ? T.t("uvModerate")
+        : value < 8
+          ? T.t("uvHigh")
+          : value < 11
+            ? T.t("uvVeryHigh")
+            : T.t("uvExtreme");
+  const visibilityLevel = (km: number) =>
+    km < 2
+      ? T.t("visPoor")
+      : km < 8
+        ? T.t("visFair")
+        : km < 15
+          ? T.t("visGood")
+          : T.t("visVeryGood");
 
   function DetailBody() {
     if (key === "aqi" && air) {
-      const percentage = ((air.aqi - 1) / 4) * 100;
+      /* 0–500 scale, same as the tile. */
+      const percentage = Math.min((air.aqi / 300) * 100, 100);
       return (
         <div className="space-y-7">
-          <TopValue big={`${air.aqi}`} unit={T.aqi(air.aqi)} sub={T.t("currentAqi")} />
+          <TopValue
+            big={`${air.aqi}`}
+            unit={categoryLabel(air.aqi, lang)}
+            sub={T.t("currentAqi")}
+          />
           <div className="space-y-3">
-            <div className="detail-aqi-scale"><span style={{ left: `${percentage}%` }} /></div>
+            <div className="detail-aqi-scale">
+              <span style={{ left: `${percentage}%` }} />
+            </div>
             <div className="grid grid-cols-3 divide-x divide-detail-line rounded-2xl bg-detail-surface px-2 py-4 text-center">
               <Pollutant label="PM2.5" value={air.pm2_5} />
               <Pollutant label="PM10" value={air.pm10} />
               <Pollutant label="O₃" value={air.o3} />
             </div>
           </div>
-          <InfoSection title={copy("关于空气质量", "About Air Quality")} text={copy("空气质量指数综合反映当前主要污染物浓度。数值越低，空气质量越好。", "The air quality index summarizes current pollutant levels. Lower values indicate cleaner air.")} />
+          <InfoSection
+            title={copy("关于空气质量", "About Air Quality")}
+            text={copy(
+              "空气质量指数综合反映当前主要污染物浓度。数值越低，空气质量越好。",
+              "The air quality index summarizes current pollutant levels. Lower values indicate cleaner air.",
+            )}
+          />
         </div>
       );
     }
@@ -1021,8 +1097,8 @@ export function MetricDetail({
     if (!dayHours.length || !day) return null;
 
     if (key === "conditions") {
-      const getTemp = (hour: OMHour) => tempTab === "actual" ? hour.temp : hour.feels;
-      const getOtherTemp = (hour: OMHour) => tempTab === "actual" ? hour.feels : hour.temp;
+      const getTemp = (hour: OMHour) => (tempTab === "actual" ? hour.temp : hour.feels);
+      const getOtherTemp = (hour: OMHour) => (tempTab === "actual" ? hour.feels : hour.temp);
       const values = dayHours.map(getTemp);
       /* Scale spans both series so the comparison curve can never clip. */
       const range = chartRange([...values, ...dayHours.map(getOtherTemp)]);
@@ -1030,7 +1106,11 @@ export function MetricDetail({
         <div className="space-y-3">
           <TopValue
             big={`${toDisplayTemp(dayIdx === 0 ? (tempTab === "actual" ? cur.main.temp : cur.main.feels_like) : values[0])}${tempSuffix}`}
-            sub={tempTab === "actual" ? `${T.t("high")} ${toDisplayTemp(day.max)}${tempSuffix}  ${T.t("low")} ${toDisplayTemp(day.min)}${tempSuffix}` : `${T.t("actualTemp")} ${toDisplayTemp(dayIdx === 0 ? cur.main.temp : dayHours[0].temp)}${tempSuffix}`}
+            sub={
+              tempTab === "actual"
+                ? `${T.t("high")} ${toDisplayTemp(day.max)}${tempSuffix}  ${T.t("low")} ${toDisplayTemp(day.min)}${tempSuffix}`
+                : `${T.t("actualTemp")} ${toDisplayTemp(dayIdx === 0 ? cur.main.temp : dayHours[0].temp)}${tempSuffix}`
+            }
             inlineIcon={
               <img
                 src={
@@ -1044,7 +1124,14 @@ export function MetricDetail({
                 className="h-12 w-12 object-contain drop-shadow-[0_1px_1px_rgba(0,0,0,0.15)] sm:h-14 sm:w-14"
               />
             }
-            rightSlot={<MetricSelector metrics={metrics} active={key} onSelect={setKey} icon={heading.icon} />}
+            rightSlot={
+              <MetricSelector
+                metrics={metrics}
+                active={key}
+                onSelect={setKey}
+                icon={heading.icon}
+              />
+            }
           />
           <Chart
             points={points(getTemp)}
@@ -1062,8 +1149,15 @@ export function MetricDetail({
             scrubShowWeather
             valueToStrokeColor={temperatureStrokeColor}
           />
-          <SegmentedControl value={tempTab} onChange={setTempTab} left={T.t("actualTemp")} right={T.t("apparentTemp")} />
-          <p className="text-base text-detail-muted">{tempTab === "actual" ? T.t("actualTempDesc") : T.t("apparentTempDesc")}</p>
+          <SegmentedControl
+            value={tempTab}
+            onChange={setTempTab}
+            left={T.t("actualTemp")}
+            right={T.t("apparentTemp")}
+          />
+          <p className="text-base text-detail-muted">
+            {tempTab === "actual" ? T.t("actualTempDesc") : T.t("apparentTempDesc")}
+          </p>
 
           {/* Same day, one scroll further: how likely rain is across it. */}
           <div className="pt-4">
@@ -1091,10 +1185,23 @@ export function MetricDetail({
 
     if (key === "uv") {
       const values = dayHours.map((hour) => hour.uv);
-      const current = dayIdx === 0 ? (dayHours.find((hour) => hour.dt >= cur.dt)?.uv ?? 0) : Math.max(...values);
+      const current =
+        dayIdx === 0 ? (dayHours.find((hour) => hour.dt >= cur.dt)?.uv ?? 0) : Math.max(...values);
       return (
         <div className="space-y-3">
-          <TopValue big={`${Math.round(current)}`} unit={uvLevel(current)} sub={T.t("whoUvi")} rightSlot={<MetricSelector metrics={metrics} active={key} onSelect={setKey} icon={heading.icon} />} />
+          <TopValue
+            big={`${Math.round(current)}`}
+            unit={uvLevel(current)}
+            sub={T.t("whoUvi")}
+            rightSlot={
+              <MetricSelector
+                metrics={metrics}
+                active={key}
+                onSelect={setKey}
+                icon={heading.icon}
+              />
+            }
+          />
           <Chart
             points={points((hour) => hour.uv)}
             color="var(--weather-uv)"
@@ -1102,11 +1209,19 @@ export function MetricDetail({
             max={Math.max(11, Math.max(...values) + 1)}
             format={(value) => `${Math.round(value)}`}
             nowHour={chartNowHour}
-            header={<ValueRow hours={dayHours} value={(hour) => `${Math.round(hour.uv)}`} tz={tz} />}
+            header={
+              <ValueRow hours={dayHours} value={(hour) => `${Math.round(hour.uv)}`} tz={tz} />
+            }
             dayHours={dayHours}
             formatHour={chartHourLabel}
           />
-          <InfoSection title={T.t("dailySummary")} text={copy(`今天紫外线最高为 ${Math.round(Math.max(...values))}（${uvLevel(Math.max(...values))}）。`, `Peak UV today is ${Math.round(Math.max(...values))} (${uvLevel(Math.max(...values))}).`)} />
+          <InfoSection
+            title={T.t("dailySummary")}
+            text={copy(
+              `${dayWord}紫外线最高为 ${Math.round(Math.max(...values))}（${uvLevel(Math.max(...values))}）。`,
+              `Peak UV today is ${Math.round(Math.max(...values))} (${uvLevel(Math.max(...values))}).`,
+            )}
+          />
         </div>
       );
     }
@@ -1120,7 +1235,19 @@ export function MetricDetail({
       const maxWind = convertWind(Math.max(...windValues), unitSettings.wind);
       return (
         <div className="space-y-3">
-          <TopValue big={`${curWind.value.toFixed(0)}`} unit={windUnitStr} sub={`${T.t("gustsLabel")}${maxGust.value.toFixed(0)} ${windUnitStr} · ${T.compass(degToCompass(dayHours[0].windDeg))}`} rightSlot={<MetricSelector metrics={metrics} active={key} onSelect={setKey} icon={heading.icon} />} />
+          <TopValue
+            big={`${curWind.value.toFixed(0)}`}
+            unit={windUnitStr}
+            sub={`${T.t("gustsLabel")}${maxGust.value.toFixed(0)} ${windUnitStr} · ${T.compass(degToCompass(dayHours[0].windDeg))}`}
+            rightSlot={
+              <MetricSelector
+                metrics={metrics}
+                active={key}
+                onSelect={setKey}
+                icon={heading.icon}
+              />
+            }
+          />
           <Chart
             points={points((hour) => convertWind(hour.wind, unitSettings.wind).value)}
             color="var(--weather-wind)"
@@ -1131,8 +1258,15 @@ export function MetricDetail({
             header={
               <div className="relative h-8 text-detail-muted">
                 {sampleHours(dayHours, tz).map((hour) => (
-                  <span key={hour.dt} className="absolute -translate-x-1/2" style={{ left: `${hour.pos}%` }}>
-                    <Navigation className="h-4 w-4" style={{ transform: `rotate(${hour.windDeg + 180}deg)` }} />
+                  <span
+                    key={hour.dt}
+                    className="absolute -translate-x-1/2"
+                    style={{ left: `${hour.pos}%` }}
+                  >
+                    <Navigation
+                      className="h-4 w-4"
+                      style={{ transform: `rotate(${hour.windDeg + 180}deg)` }}
+                    />
                   </span>
                 ))}
               </div>
@@ -1140,7 +1274,13 @@ export function MetricDetail({
             dayHours={dayHours}
             formatHour={chartHourLabel}
           />
-          <InfoSection title={T.t("dailySummary")} text={copy(`今天风速 ${minWind.value.toFixed(0)}–${maxWind.value.toFixed(0)} ${windUnitStr}，阵风最高 ${maxGust.value.toFixed(0)} ${windUnitStr}。`, `Wind ${minWind.value.toFixed(0)}–${maxWind.value.toFixed(0)} ${windUnitStr} today, gusting to ${maxGust.value.toFixed(0)} ${windUnitStr}.`)} />
+          <InfoSection
+            title={T.t("dailySummary")}
+            text={copy(
+              `${dayWord}风速 ${minWind.value.toFixed(0)}–${maxWind.value.toFixed(0)} ${windUnitStr}，阵风最高 ${maxGust.value.toFixed(0)} ${windUnitStr}。`,
+              `Wind ${minWind.value.toFixed(0)}–${maxWind.value.toFixed(0)} ${windUnitStr} today, gusting to ${maxGust.value.toFixed(0)} ${windUnitStr}.`,
+            )}
+          />
         </div>
       );
     }
@@ -1151,17 +1291,73 @@ export function MetricDetail({
       const totalConverted = convertPrecip(total, unitSettings.precipitation);
       return (
         <div className="space-y-5">
-          <TopValue big={`${Math.round((day.pop ?? 0) * 100)}%`} sub={T.t("precipChanceToday")} rightSlot={<MetricSelector metrics={metrics} active={key} onSelect={setKey} icon={heading.icon} />} />
-          <Chart points={points((hour) => hour.pop * 100)} color="var(--weather-rain)" min={0} max={100} format={(value) => `${Math.round(value)}%`} nowHour={chartNowHour} dayHours={dayHours} formatHour={chartHourLabel} />
+          <TopValue
+            big={`${Math.round((day.pop ?? 0) * 100)}%`}
+            sub={T.t("precipChanceToday")}
+            rightSlot={
+              <MetricSelector
+                metrics={metrics}
+                active={key}
+                onSelect={setKey}
+                icon={heading.icon}
+              />
+            }
+          />
+          <Chart
+            points={points((hour) => hour.pop * 100)}
+            color="var(--weather-rain)"
+            min={0}
+            max={100}
+            format={(value) => `${Math.round(value)}%`}
+            nowHour={chartNowHour}
+            dayHours={dayHours}
+            formatHour={chartHourLabel}
+          />
           <Section title={T.t("precipTotal")}>
-            <StatRows rows={[
-              [copy("过去 24 小时", "Past 24 hours"), copy("降水", "Precipitation"), `0 ${totalConverted.label}`],
-              [copy("未来 24 小时", "Next 24 hours"), T.t("rain"), `${totalConverted.value.toFixed(totalConverted.value >= 10 ? 0 : 1)} ${totalConverted.label}`],
-            ]} />
+            <StatRows
+              rows={[
+                [
+                  copy("过去 24 小时", "Past 24 hours"),
+                  copy("降水", "Precipitation"),
+                  `0 ${totalConverted.label}`,
+                ],
+                [
+                  copy("未来 24 小时", "Next 24 hours"),
+                  T.t("rain"),
+                  `${totalConverted.value.toFixed(totalConverted.value >= 10 ? 0 : 1)} ${totalConverted.label}`,
+                ],
+              ]}
+            />
           </Section>
-          {total > 0 && <Chart points={points((hour) => convertPrecip(hour.precip, unitSettings.precipitation).value)} color="var(--weather-rain)" min={0} max={convertPrecip(maximum, unitSettings.precipitation).value * 1.2} format={(value) => value.toFixed(1)} nowHour={chartNowHour} bars dayHours={dayHours} formatHour={chartHourLabel} />}
-          <InfoSection title={T.t("dailySummary")} text={copy(`今天的降水总量预计为 ${totalConverted.value.toFixed(1)} ${totalConverted.label === "in" ? "英寸" : "毫米"}。`, `Total precipitation today is forecast to be ${totalConverted.value.toFixed(1)} ${totalConverted.label}.`)} />
-          <InfoSection title={copy("关于降水强度", "About Precipitation Intensity")} text={copy("降水强度表示每小时降雨或降雪的总量，可用于判断降水体感和持续程度。", "Precipitation intensity is the hourly rain or snow amount and indicates how strongly precipitation may be felt.")} />
+          {total > 0 && (
+            <Chart
+              points={points(
+                (hour) => convertPrecip(hour.precip, unitSettings.precipitation).value,
+              )}
+              color="var(--weather-rain)"
+              min={0}
+              max={convertPrecip(maximum, unitSettings.precipitation).value * 1.2}
+              format={(value) => Math.round(value).toString()}
+              nowHour={chartNowHour}
+              bars
+              dayHours={dayHours}
+              formatHour={chartHourLabel}
+            />
+          )}
+          <InfoSection
+            title={T.t("dailySummary")}
+            text={copy(
+              `${dayWord}的降水总量预计为 ${Math.round(totalConverted.value)} ${totalConverted.label === "in" ? "英寸" : "毫米"}。`,
+              `Total precipitation today is forecast to be ${Math.round(totalConverted.value)} ${totalConverted.label}.`,
+            )}
+          />
+          <InfoSection
+            title={copy("关于降水强度", "About Precipitation Intensity")}
+            text={copy(
+              "降水强度表示每小时降雨或降雪的总量，可用于判断降水体感和持续程度。",
+              "Precipitation intensity is the hourly rain or snow amount and indicates how strongly precipitation may be felt.",
+            )}
+          />
         </div>
       );
     }
@@ -1171,7 +1367,22 @@ export function MetricDetail({
       const average = Math.round(values.reduce((sum, value) => sum + value, 0) / values.length);
       return (
         <div className="space-y-5">
-          <TopValue big={`${dayIdx === 0 ? cur.main.humidity : average}`} unit="%" sub={copy(`今天平均湿度为 ${average}%。`, `Today's average humidity is ${average}%.`)} rightSlot={<MetricSelector metrics={metrics} active={key} onSelect={setKey} icon={heading.icon} />} />
+          <TopValue
+            big={`${dayIdx === 0 ? cur.main.humidity : average}`}
+            unit="%"
+            sub={copy(
+              `${dayWord}平均湿度为 ${average}%。`,
+              `${dayIdx === 0 ? "Today's" : "That day's"} average humidity is ${average}%.`,
+            )}
+            rightSlot={
+              <MetricSelector
+                metrics={metrics}
+                active={key}
+                onSelect={setKey}
+                icon={heading.icon}
+              />
+            }
+          />
           <Chart
             points={points((hour) => hour.humidity)}
             color="var(--weather-humidity)"
@@ -1179,15 +1390,32 @@ export function MetricDetail({
             max={100}
             format={(value) => `${Math.round(value)}%`}
             nowHour={chartNowHour}
-            header={<ValueRow hours={dayHours} value={(hour) => `${Math.round(hour.humidity)}%`} tz={tz} />}
+            header={
+              <ValueRow
+                hours={dayHours}
+                value={(hour) => `${Math.round(hour.humidity)}%`}
+                tz={tz}
+              />
+            }
             dayHours={dayHours}
             formatHour={chartHourLabel}
           />
           <Section title={copy("每日比较", "Daily Comparison")}>
             <ComparisonBar label={T.t("today")} value={average} max={100} />
-            <ComparisonBar label={copy("日内最高", "Daily high")} value={Math.round(Math.max(...values))} max={100} muted />
+            <ComparisonBar
+              label={copy("日内最高", "Daily high")}
+              value={Math.round(Math.max(...values))}
+              max={100}
+              muted
+            />
           </Section>
-          <InfoSection title={copy("关于相对湿度", "About Relative Humidity")} text={copy("相对湿度是空气中水量与空气可容纳水量的比值。湿度接近 100% 时，可能结露或起雾。", "Relative humidity compares moisture in the air with how much the air can hold. Near 100%, dew or fog may form.")} />
+          <InfoSection
+            title={copy("关于相对湿度", "About Relative Humidity")}
+            text={copy(
+              "相对湿度是空气中水量与空气可容纳水量的比值。湿度接近 100% 时，可能结露或起雾。",
+              "Relative humidity compares moisture in the air with how much the air can hold. Near 100%, dew or fog may form.",
+            )}
+          />
         </div>
       );
     }
@@ -1200,63 +1428,155 @@ export function MetricDetail({
       const maxVal = convertDistance(Math.max(...values), unitSettings.distance);
       return (
         <div className="space-y-3">
-          <TopValue big={nowConverted.value.toFixed(1)} unit={nowConverted.label} sub={visibilityLevel(nowKm)} rightSlot={<MetricSelector metrics={metrics} active={key} onSelect={setKey} icon={heading.icon} />} />
+          <TopValue
+            big={Math.round(nowConverted.value).toString()}
+            unit={nowConverted.label}
+            sub={visibilityLevel(nowKm)}
+            rightSlot={
+              <MetricSelector
+                metrics={metrics}
+                active={key}
+                onSelect={setKey}
+                icon={heading.icon}
+              />
+            }
+          />
           <Chart
-            points={points((hour) => convertDistance((hour.visibility || cur.visibility) / 1000, unitSettings.distance).value)}
+            points={points(
+              (hour) =>
+                convertDistance((hour.visibility || cur.visibility) / 1000, unitSettings.distance)
+                  .value,
+            )}
             color="var(--weather-visibility)"
             min={0}
-            max={Math.max(convertDistance(Math.max(...values), unitSettings.distance).value * 1.15, 20)}
+            max={Math.max(
+              convertDistance(Math.max(...values), unitSettings.distance).value * 1.15,
+              20,
+            )}
             format={(value) => `${value.toFixed(0)}`}
             nowHour={chartNowHour}
-            header={<ValueRow hours={dayHours} value={(hour) => `${convertDistance((hour.visibility || cur.visibility) / 1000, unitSettings.distance).value.toFixed(0)}`} tz={tz} />}
+            header={
+              <ValueRow
+                hours={dayHours}
+                value={(hour) =>
+                  `${convertDistance((hour.visibility || cur.visibility) / 1000, unitSettings.distance).value.toFixed(0)}`
+                }
+                tz={tz}
+              />
+            }
             dayHours={dayHours}
             formatHour={chartHourLabel}
           />
-          <InfoSection title={T.t("dailySummary")} text={copy(`今天能见度在 ${minVal.value.toFixed(0)} 至 ${maxVal.value.toFixed(0)} ${nowConverted.label}之间。`, `Visibility ranges from ${minVal.value.toFixed(0)} to ${maxVal.value.toFixed(0)} ${nowConverted.label} today.`)} />
-          <InfoSection title={copy("关于能见度", "About Visibility")} text={copy("能见度表示在当前天气状况下可以清晰看见物体的最远距离。", "Visibility is the greatest distance at which objects can be clearly seen under current conditions.")} />
+          <InfoSection
+            title={T.t("dailySummary")}
+            text={copy(
+              `${dayWord}能见度在 ${minVal.value.toFixed(0)} 至 ${maxVal.value.toFixed(0)} ${nowConverted.label}之间。`,
+              `Visibility ranges from ${minVal.value.toFixed(0)} to ${maxVal.value.toFixed(0)} ${nowConverted.label} today.`,
+            )}
+          />
+          <InfoSection
+            title={copy("关于能见度", "About Visibility")}
+            text={copy(
+              "能见度表示在当前天气状况下可以清晰看见物体的最远距离。",
+              "Visibility is the greatest distance at which objects can be clearly seen under current conditions.",
+            )}
+          />
         </div>
       );
     }
 
     if (key === "pressure") {
       const values = dayHours.map((hour) => hour.pressure || cur.main.pressure);
-      /* Fix: chartRange 只覆盖了 Open-Meteo FORECAST 小时气压，
-         但 TopValue 展示的是 OpenWeather 当前实时气压 cur.main.pressure。
-         若实时气压超出预报区间（很常见），会导致图表右侧曲线被截断，
-         看起来像是 1009 vs 1006 不一致。把 curPressure 塞进 range 计算，
-         并把 dayHours 中对应「当前小时」那点替换成实时值。 */
+      /* The observation is only spliced into the curve when the curve is
+         *today's*. Doing it on any selected day stamped today's reading onto
+         the same clock hour of another day — which is what produced the
+         impossible 8 hPa spike at 20:00 on 12/11: a single point replaced by
+         today's 1023 hPa inside a 1030 hPa forecast. */
       const curP = cur.main.pressure;
+      const isToday = dayIdx === 0;
       const curHourIdx = (() => {
+        if (!isToday) return -1;
         const nowH = tz !== undefined ? localParts(cur.dt, tz).hour : 12;
-        let best = 0, bestDiff = Infinity;
+        let best = 0,
+          bestDiff = Infinity;
         for (let i = 0; i < dayHours.length; i++) {
           const diff = Math.abs(localParts(dayHours[i].dt, tz).hour - nowH);
-          if (diff < bestDiff) { bestDiff = diff; best = i; }
+          if (diff < bestDiff) {
+            bestDiff = diff;
+            best = i;
+          }
         }
         return best;
       })();
       const valuesWithCur = values.slice();
       if (curHourIdx >= 0 && curHourIdx < valuesWithCur.length) valuesWithCur[curHourIdx] = curP;
-      const allForRange = [...valuesWithCur, curP];
-      const range = chartRange(allForRange, 0.3);
-      const trend = values.at(-1)! - values[0];
-      const trendLabel = trend > 1 ? T.t("trendRising") : trend < -1 ? T.t("trendFalling") : T.t("trendSteady");
+      const range = chartRange(isToday ? [...valuesWithCur, curP] : values, 0.3);
+      /* The tile above shows this same number; deriving a second one here from
+         the day's first and last hour is what made the two disagree. */
+      const trend = pressureTrend ?? values.at(-1)! - values[0];
+      const trendLabel =
+        trend > TREND_EPS
+          ? T.t("trendRising")
+          : trend < -TREND_EPS
+            ? T.t("trendFalling")
+            : T.t("trendSteady");
       const average = Math.round(values.reduce((sum, value) => sum + value, 0) / values.length);
       const curPressure = convertPressure(cur.main.pressure, unitSettings.pressure);
       const avgPressure = convertPressure(average, unitSettings.pressure);
       const pts = dayHours.map((hour, i) => ({
         h: localParts(hour.dt, tz).hour,
         v: convertPressure(
-          i === curHourIdx ? curP : (hour.pressure || cur.main.pressure),
+          i === curHourIdx ? curP : hour.pressure || cur.main.pressure,
           unitSettings.pressure,
         ).value,
       }));
       return (
         <div className="space-y-5">
-          <TopValue big={Math.round(curPressure.value).toLocaleString()} unit={curPressure.label} sub={trendLabel} trend={trend} rightSlot={<MetricSelector metrics={metrics} active={key} onSelect={setKey} icon={heading.icon} />} />
-          <Chart points={pts} color="var(--weather-pressure)" min={convertPressure(range.min, unitSettings.pressure).value} max={convertPressure(range.max, unitSettings.pressure).value} format={(value) => `${Math.round(value)}`} nowHour={chartNowHour} dayHours={dayHours} formatHour={chartHourLabel} />
-          <InfoSection title={T.t("dailySummary")} text={copy(`当前气压为 ${Math.round(curPressure.value)} ${curPressure.label}，${trendLabel}。今天平均气压约为 ${Math.round(avgPressure.value)} ${avgPressure.label}。`, `Pressure is ${Math.round(curPressure.value)} ${curPressure.label} and ${trendLabel.toLowerCase()}. Today's average is about ${Math.round(avgPressure.value)} ${avgPressure.label}.`)} />
-          <InfoSection title={copy("关于气压", "About Pressure")} text={copy("气压的显著变化可用于预测天气变化。气压降低可能表示雨雪即将来临，气压升高则可能表示天气转好。", "Significant pressure changes can help predict weather. Falling pressure may signal rain or snow, while rising pressure can indicate improving conditions.")} />
+          <TopValue
+            big={Math.round(
+              (isSelectedToday ? curPressure : convertPressure(average, unitSettings.pressure))
+                .value,
+            ).toLocaleString()}
+            unit={curPressure.label}
+            sub={isSelectedToday ? trendLabel : copy("当天平均", "Daily average")}
+            trend={trend}
+            rightSlot={
+              <MetricSelector
+                metrics={metrics}
+                active={key}
+                onSelect={setKey}
+                icon={heading.icon}
+              />
+            }
+          />
+          <Chart
+            points={pts}
+            color="var(--weather-pressure)"
+            min={convertPressure(range.min, unitSettings.pressure).value}
+            max={convertPressure(range.max, unitSettings.pressure).value}
+            format={(value) => `${Math.round(value)}`}
+            nowHour={chartNowHour}
+            dayHours={dayHours}
+            formatHour={chartHourLabel}
+          />
+          <InfoSection
+            title={T.t("dailySummary")}
+            text={copy(
+              isSelectedToday
+                ? `当前气压为 ${Math.round(curPressure.value)} ${curPressure.label}，${trendLabel}。今天平均气压约为 ${Math.round(avgPressure.value)} ${avgPressure.label}。`
+                : `${dayWord}气压平均约为 ${Math.round(avgPressure.value)} ${avgPressure.label}，在 ${Math.round(convertPressure(Math.min(...values), unitSettings.pressure).value)} 至 ${Math.round(convertPressure(Math.max(...values), unitSettings.pressure).value)} ${avgPressure.label} 之间。`,
+              isSelectedToday
+                ? `Pressure is ${Math.round(curPressure.value)} ${curPressure.label} and ${trendLabel.toLowerCase()}. Today's average is about ${Math.round(avgPressure.value)} ${avgPressure.label}.`
+                : `${dayWord === "today" ? "The" : "That"} day averages ${Math.round(avgPressure.value)} ${avgPressure.label} and is ${trendLabel.toLowerCase()}.`,
+            )}
+          />
+          <InfoSection
+            title={copy("关于气压", "About Pressure")}
+            text={copy(
+              "气压的显著变化可用于预测天气变化。气压降低可能表示雨雪即将来临，气压升高则可能表示天气转好。",
+              "Significant pressure changes can help predict weather. Falling pressure may signal rain or snow, while rising pressure can indicate improving conditions.",
+            )}
+          />
         </div>
       );
     }
@@ -1268,19 +1588,40 @@ export function MetricDetail({
       const daylightMinutes = Math.max(0, Math.round((sunset - sunrise) / 60));
       return (
         <div className="space-y-5">
-          <TopValue big={formatTimeL(dayIdx === 0 && cur.dt < sunset ? sunset : sunrise, tz)} sub={dayIdx === 0 && cur.dt < sunset ? T.t("todaySunset") : T.t("todaySunrise")} rightSlot={<MetricSelector metrics={metrics} active={key} onSelect={setKey} icon={heading.icon} />} />
+          <TopValue
+            big={formatTimeL(dayIdx === 0 && cur.dt < sunset ? sunset : sunrise, tz)}
+            sub={dayIdx === 0 && cur.dt < sunset ? T.t("todaySunset") : T.t("todaySunrise")}
+            rightSlot={
+              <MetricSelector
+                metrics={metrics}
+                active={key}
+                onSelect={setKey}
+                icon={heading.icon}
+              />
+            }
+          />
           <SunPath progress={progress} />
           <div className="divide-y divide-detail-line border-y border-detail-line">
             <DataRow label={T.t("firstLight")} value={formatTimeL(sunrise - 27 * 60, tz)} />
             <DataRow label={T.t("todaySunrise")} value={formatTimeL(sunrise, tz)} />
             <DataRow label={T.t("todaySunset")} value={formatTimeL(sunset, tz)} />
             <DataRow label={T.t("lastLight")} value={formatTimeL(sunset + 25 * 60, tz)} />
-            <DataRow label={copy("总日照时间", "Total Daylight")} value={copy(`${Math.floor(daylightMinutes / 60)}小时 ${daylightMinutes % 60}分钟`, `${Math.floor(daylightMinutes / 60)} hr ${daylightMinutes % 60} min`)} />
+            <DataRow
+              label={copy("总日照时间", "Total Daylight")}
+              value={copy(
+                `${Math.floor(daylightMinutes / 60)}小时 ${daylightMinutes % 60}分钟`,
+                `${Math.floor(daylightMinutes / 60)} hr ${daylightMinutes % 60} min`,
+              )}
+            />
           </div>
           <Section title={copy("未来日出与日落", "Upcoming Sunrise & Sunset")}>
             <div className="divide-y divide-detail-line">
               {days.slice(0, 5).map((item, index) => (
-                <DataRow key={item.dt} label={index === 0 ? T.t("today") : T.day(localParts(item.dt, tz).dow)} value={`${formatTimeL(item.sunrise ?? cur.sys.sunrise, tz)}  —  ${formatTimeL(item.sunset ?? cur.sys.sunset, tz)}`} />
+                <DataRow
+                  key={item.dt}
+                  label={index === 0 ? T.t("today") : T.day(localParts(item.dt, tz).dow)}
+                  value={`${formatTimeL(item.sunrise ?? cur.sys.sunrise, tz)}  —  ${formatTimeL(item.sunset ?? cur.sys.sunset, tz)}`}
+                />
               ))}
             </div>
           </Section>
@@ -1296,13 +1637,29 @@ export function MetricDetail({
      block for fixed children — which would misplace this overlay. */
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-end justify-center p-0 sm:items-center sm:p-5">
-      <button type="button" className="detail-fade-enter absolute inset-0 bg-detail-overlay backdrop-blur-sm" onClick={onClose} aria-label={T.t("close")} />
-      <section role="dialog" aria-modal="true" aria-label={heading.label} className="detail-sheet-enter relative z-10 flex max-h-[94dvh] w-full max-w-[640px] flex-col overflow-hidden rounded-t-[28px] border border-detail-line bg-detail-panel text-detail-foreground shadow-2xl backdrop-blur-2xl sm:max-h-[88dvh] sm:rounded-[28px]">
+      <button
+        type="button"
+        className="detail-fade-enter absolute inset-0 bg-detail-overlay backdrop-blur-sm"
+        onClick={onClose}
+        aria-label={T.t("close")}
+      />
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-label={heading.label}
+        className="detail-sheet-enter relative z-10 flex max-h-[94dvh] w-full max-w-[640px] flex-col overflow-hidden rounded-t-[28px] border border-detail-line bg-detail-panel text-detail-foreground shadow-2xl backdrop-blur-2xl sm:max-h-[88dvh] sm:rounded-[28px]"
+      >
         <header className="relative flex h-16 shrink-0 items-center justify-center border-b border-detail-line px-16">
           <div className="flex min-w-0 items-center gap-2 text-lg font-semibold [&_svg]:h-5 [&_svg]:w-5">
-            {heading.icon}<span className="truncate">{heading.label}</span>
+            {heading.icon}
+            <span className="truncate">{heading.label}</span>
           </div>
-          <button type="button" onClick={onClose} className="absolute left-4 grid h-10 w-10 place-items-center rounded-full bg-detail-control text-detail-foreground transition hover:bg-detail-control-hover" aria-label={T.t("close")}>
+          <button
+            type="button"
+            onClick={onClose}
+            className="absolute left-4 grid h-10 w-10 place-items-center rounded-full bg-detail-control text-detail-foreground transition hover:bg-detail-control-hover"
+            aria-label={T.t("close")}
+          >
             <X className="h-5 w-5" />
           </button>
         </header>
@@ -1315,9 +1672,20 @@ export function MetricDetail({
                   const parts = localParts(item.dt, tz);
                   const selected = index === dayIdx;
                   return (
-                    <button type="button" key={item.dt} onClick={() => setDayIdx(index)} className="flex min-w-0 flex-col items-center gap-1 py-1">
-                      <span className="truncate text-xs text-detail-muted">{T.dayNarrow(parts.dow)}</span>
-                      <span className={`grid h-9 w-9 max-w-full place-items-center rounded-full text-sm tabular-nums ${selected ? "bg-detail-selected font-semibold text-detail-selected-foreground" : "text-detail-foreground"}`}>{parts.day}</span>
+                    <button
+                      type="button"
+                      key={item.dt}
+                      onClick={() => setDayIdx(index)}
+                      className="flex min-w-0 flex-col items-center gap-1 py-1"
+                    >
+                      <span className="truncate text-xs text-detail-muted">
+                        {T.dayNarrow(parts.dow)}
+                      </span>
+                      <span
+                        className={`grid h-9 w-9 max-w-full place-items-center rounded-full text-sm tabular-nums ${selected ? "bg-detail-selected font-semibold text-detail-selected-foreground" : "text-detail-foreground"}`}
+                      >
+                        {parts.day}
+                      </span>
                     </button>
                   );
                 })}
@@ -1326,9 +1694,7 @@ export function MetricDetail({
             </div>
           )}
 
-          <div className="px-5 pb-9 pt-2 sm:px-8">
-            {DetailBody()}
-          </div>
+          <div className="px-5 pb-9 pt-2 sm:px-8">{DetailBody()}</div>
         </div>
       </section>
     </div>,
@@ -1336,12 +1702,28 @@ export function MetricDetail({
   );
 }
 
-function MetricSelector({ metrics: items, active, onSelect, icon }: { metrics: { k: MetricKey; icon: React.ReactNode; label: string }[]; active: MetricKey; onSelect: (k: MetricKey) => void; icon: React.ReactNode }) {
+function MetricSelector({
+  metrics: items,
+  active,
+  onSelect,
+  icon,
+}: {
+  metrics: { k: MetricKey; icon: React.ReactNode; label: string }[];
+  active: MetricKey;
+  onSelect: (k: MetricKey) => void;
+  icon: React.ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <div className="relative">
-      <button type="button" onClick={() => setOpen((v) => !v)} className="flex h-9 items-center gap-1.5 rounded-full bg-detail-control pl-3 pr-2.5 text-sm transition hover:bg-detail-control-hover [&_svg]:h-4 [&_svg]:w-4" aria-expanded={open}>
-        {icon}<ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex h-9 items-center gap-1.5 rounded-full bg-detail-control pl-3 pr-2.5 text-sm transition hover:bg-detail-control-hover [&_svg]:h-4 [&_svg]:w-4"
+        aria-expanded={open}
+      >
+        {icon}
+        <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
         <>
@@ -1351,10 +1733,17 @@ function MetricSelector({ metrics: items, active, onSelect, icon }: { metrics: {
               <button
                 type="button"
                 key={item.k}
-                onClick={() => { onSelect(item.k); setOpen(false); }}
+                onClick={() => {
+                  onSelect(item.k);
+                  setOpen(false);
+                }}
                 className={`flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm transition hover:bg-detail-control [&_svg]:h-4 [&_svg]:w-4 ${active === item.k ? "bg-detail-selected text-detail-selected-foreground hover:bg-detail-selected" : ""}`}
               >
-                <span className="w-4">{active === item.k ? <Check className="h-4 w-4" /> : null}</span>{item.icon}<span>{item.label}</span>
+                <span className="w-4">
+                  {active === item.k ? <Check className="h-4 w-4" /> : null}
+                </span>
+                {item.icon}
+                <span>{item.label}</span>
               </button>
             ))}
           </div>
@@ -1364,12 +1753,43 @@ function MetricSelector({ metrics: items, active, onSelect, icon }: { metrics: {
   );
 }
 
-function TopValue({ big, unit, sub, trend, inlineIcon, rightSlot }: { big: string; unit?: string; sub?: string; trend?: number; inlineIcon?: React.ReactNode; rightSlot?: React.ReactNode }) {
+/**
+ * Trend marker for the headline number: the app's own wind-arrow artwork, turned
+ * 180° for "falling". The label underneath still spells the trend out, so the
+ * arrow is decoration — hence `aria-hidden`.
+ */
+function TrendArrow({ trend }: { trend: number }) {
+  if (trend > TREND_EPS)
+    return <img src={arrowUp} alt="" aria-hidden className="h-6 w-6 shrink-0 self-center" />;
+  if (trend < -TREND_EPS)
+    return <img src={arrowDown} alt="" aria-hidden className="h-6 w-6 shrink-0 self-center" />;
+  return (
+    <span className="self-center text-2xl text-detail-muted" aria-hidden="true">
+      =
+    </span>
+  );
+}
+
+function TopValue({
+  big,
+  unit,
+  sub,
+  trend,
+  inlineIcon,
+  rightSlot,
+}: {
+  big: string;
+  unit?: string;
+  sub?: string;
+  trend?: number;
+  inlineIcon?: React.ReactNode;
+  rightSlot?: React.ReactNode;
+}) {
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="min-w-0">
         <div className="flex items-baseline gap-x-2">
-          {trend !== undefined && <span className="text-2xl" aria-hidden="true">{trend > 1 ? "↑" : trend < -1 ? "↓" : "="}</span>}
+          {trend !== undefined && <TrendArrow trend={trend} />}
           <span className="text-5xl font-light leading-none tabular-nums sm:text-6xl">{big}</span>
           {inlineIcon && <span className="leading-none [&_svg]:h-9 [&_svg]:w-9">{inlineIcon}</span>}
           {unit && <span className="text-lg text-detail-muted">{unit}</span>}
@@ -1400,7 +1820,15 @@ function IconRow({ hours, tz }: { hours: OMHour[]; tz: number }) {
   );
 }
 
-function ValueRow({ hours, value, tz }: { hours: OMHour[]; value: (hour: OMHour) => string; tz: number }) {
+function ValueRow({
+  hours,
+  value,
+  tz,
+}: {
+  hours: OMHour[];
+  value: (hour: OMHour) => string;
+  tz: number;
+}) {
   /* Same sampling strategy as IconRow so the numbers line up with the icons
      and the time labels, including the 0 and 24 ticks. */
   const sample = sampleHours(hours, tz);
@@ -1415,37 +1843,115 @@ function ValueRow({ hours, value, tz }: { hours: OMHour[]; value: (hour: OMHour)
   );
 }
 
-function SegmentedControl({ value, onChange, left, right }: { value: "actual" | "feels"; onChange: (value: "actual" | "feels") => void; left: string; right: string }) {
+function SegmentedControl({
+  value,
+  onChange,
+  left,
+  right,
+}: {
+  value: "actual" | "feels";
+  onChange: (value: "actual" | "feels") => void;
+  left: string;
+  right: string;
+}) {
   return (
     <div className="grid grid-cols-2 rounded-full bg-detail-control p-1 text-sm sm:text-base">
-      <button type="button" onClick={() => onChange("actual")} className={`rounded-full px-3 py-2.5 transition ${value === "actual" ? "bg-detail-selected-muted font-medium" : "text-detail-muted"}`}>{left}</button>
-      <button type="button" onClick={() => onChange("feels")} className={`rounded-full px-3 py-2.5 transition ${value === "feels" ? "bg-detail-selected-muted font-medium" : "text-detail-muted"}`}>{right}</button>
+      <button
+        type="button"
+        onClick={() => onChange("actual")}
+        className={`rounded-full px-3 py-2.5 transition ${value === "actual" ? "bg-detail-selected-muted font-medium" : "text-detail-muted"}`}
+      >
+        {left}
+      </button>
+      <button
+        type="button"
+        onClick={() => onChange("feels")}
+        className={`rounded-full px-3 py-2.5 transition ${value === "feels" ? "bg-detail-selected-muted font-medium" : "text-detail-muted"}`}
+      >
+        {right}
+      </button>
     </div>
   );
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return <section><h3 className="mb-3 text-xl font-semibold">{title}</h3><div className="rounded-2xl bg-detail-surface p-4">{children}</div></section>;
+  return (
+    <section>
+      <h3 className="mb-3 text-xl font-semibold">{title}</h3>
+      <div className="rounded-2xl bg-detail-surface p-4">{children}</div>
+    </section>
+  );
 }
 
 function InfoSection({ title, text }: { title: string; text: string }) {
-  return <Section title={title}><p className="text-[15px] leading-relaxed text-detail-foreground">{text}</p></Section>;
+  return (
+    <Section title={title}>
+      <p className="text-[15px] leading-relaxed text-detail-foreground">{text}</p>
+    </Section>
+  );
 }
 
 function DataRow({ label, value }: { label: string; value: string }) {
-  return <div className="flex items-center justify-between gap-4 py-3 text-[15px]"><span className="text-detail-foreground">{label}</span><span className="shrink-0 tabular-nums text-detail-muted">{value}</span></div>;
+  return (
+    <div className="flex items-center justify-between gap-4 py-3 text-[15px]">
+      <span className="text-detail-foreground">{label}</span>
+      <span className="shrink-0 tabular-nums text-detail-muted">{value}</span>
+    </div>
+  );
 }
 
 function StatRows({ rows }: { rows: [string, string, string][] }) {
-  return <div className="divide-y divide-detail-line">{rows.map(([eyebrow, label, value]) => <div key={eyebrow} className="flex items-end justify-between gap-4 py-3 first:pt-0 last:pb-0"><div><p className="text-xs text-detail-muted">{eyebrow}</p><p className="mt-1 font-medium">{label}</p></div><span className="shrink-0 tabular-nums text-detail-muted">{value}</span></div>)}</div>;
+  return (
+    <div className="divide-y divide-detail-line">
+      {rows.map(([eyebrow, label, value]) => (
+        <div
+          key={eyebrow}
+          className="flex items-end justify-between gap-4 py-3 first:pt-0 last:pb-0"
+        >
+          <div>
+            <p className="text-xs text-detail-muted">{eyebrow}</p>
+            <p className="mt-1 font-medium">{label}</p>
+          </div>
+          <span className="shrink-0 tabular-nums text-detail-muted">{value}</span>
+        </div>
+      ))}
+    </div>
+  );
 }
 
-function ComparisonBar({ label, value, max, muted = false }: { label: string; value: number; max: number; muted?: boolean }) {
-  return <div className="mt-3 grid grid-cols-[1fr_auto] items-center gap-2 first:mt-0"><div className="relative h-6 overflow-hidden rounded-sm bg-detail-control"><div className={`absolute inset-y-0 left-0 ${muted ? "bg-detail-bar-muted" : "bg-detail-bar"}`} style={{ width: `${Math.min(100, (value / max) * 100)}%` }} /><span className="relative z-10 px-2 text-sm text-detail-bar-foreground">{label}</span></div><span className="font-semibold tabular-nums">{value}%</span></div>;
+function ComparisonBar({
+  label,
+  value,
+  max,
+  muted = false,
+}: {
+  label: string;
+  value: number;
+  max: number;
+  muted?: boolean;
+}) {
+  return (
+    <div className="mt-3 grid grid-cols-[1fr_auto] items-center gap-2 first:mt-0">
+      <div className="relative h-6 overflow-hidden rounded-sm bg-detail-control">
+        <div
+          className={`absolute inset-y-0 left-0 ${muted ? "bg-detail-bar-muted" : "bg-detail-bar"}`}
+          style={{ width: `${Math.min(100, (value / max) * 100)}%` }}
+        />
+        <span className="relative z-10 px-2 text-sm text-detail-bar-foreground">{label}</span>
+      </div>
+      <span className="font-semibold tabular-nums">{value}%</span>
+    </div>
+  );
 }
 
 function Pollutant({ label, value }: { label: string; value: number }) {
-  return <div className="px-2"><p className="text-xs text-detail-muted">{label}</p><p className="mt-1 text-lg font-medium tabular-nums">{value.toFixed(0)}</p><p className="text-[10px] text-detail-muted">μg/m³</p></div>;
+  return (
+    <div className="px-2">
+      <p className="text-xs text-detail-muted">{label}</p>
+      <p className="mt-1 text-lg font-medium tabular-nums">{value.toFixed(0)}</p>
+      <p className="text-[10px] text-detail-muted">μg/m³</p>
+    </div>
+  );
 }
 
 function SunPath({ progress }: { progress: number }) {

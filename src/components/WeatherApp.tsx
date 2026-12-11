@@ -1,29 +1,44 @@
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "@tanstack/react-router";
+import { Loader2, List, MoreHorizontal, Check, Pencil, Navigation } from "lucide-react";
 import {
-  Loader2, List, MoreHorizontal, Check, Pencil, CalendarDays,
-  Cloud, Droplet, Wind as WindIcon, Navigation,
-} from "lucide-react";
-import {
-  getCurrent, getForecast, getAir, summarizeDaily, weatherImage, weatherImageFromIcon,
+  getCurrent,
+  getForecast,
+  getAir,
+  summarizeDaily,
+  reverseGeocode,
   type DailySummary,
 } from "@/lib/weather";
-import { getOpenMeteo, type OMDay, type OMHour, weatherImageForWmo } from "@/lib/openmeteo";
+import { getOpenMeteo, type OMDay, type OMHour } from "@/lib/openmeteo";
 import {
-  useLocations, useActiveId, useUnits, useUnitSettings, setUnitsPref, setActiveId, makeId,
-  convertWind, windUnitLabel, formatWind, formatPrecip, resolveTemperatureUnit,
+  useLocations,
+  useActiveId,
+  useUnits,
+  useUnitSettings,
+  useFontPref,
+  setUnitsPref,
+  setFontPref,
+  setActiveId,
+  makeId,
+  upsertCurrentLocation,
+  resolveTemperatureUnit,
   type SavedLocation,
 } from "@/lib/locations-store";
-import { detectLang, makeT, formatHourL, formatDayL, formatTimeL, isNightAt, type Lang } from "@/lib/i18n";
+import { detectLang, makeT, formatTimeL, isNightAt, type Lang } from "@/lib/i18n";
 import { weatherGradient } from "@/lib/gradient";
-import { WeatherCards } from "@/components/WeatherCards";
+import { buildHighlight } from "@/lib/highlights";
+import { mergeNow, pressureTrend as pressureTrendOf } from "@/lib/now";
+import { climateNormals } from "@/lib/climate";
+import { chinaAqi } from "@/lib/aqi";
+import { getAirQuality } from "@/lib/openmeteo";
+import { getAlerts } from "@/lib/alerts";
+import { Dashboard } from "@/components/Dashboard";
+import { AlertSheet } from "@/components/NoticeCards";
 import { CityListPanel } from "@/components/CityList";
 import { UnitSettingsSheet } from "@/components/UnitSettings";
-import { MetricDetail, temperatureStrokeColor, type MetricKey } from "@/components/MetricDetail";
-import sunriseIcon from "@/assets/images/sunrise.png";
-import sunsetIcon from "@/assets/images/sunset.png";
+import { MetricDetail, type MetricKey } from "@/components/MetricDetail";
 
 const DEFAULT: SavedLocation = {
   id: makeId(40.7128, -74.006),
@@ -32,8 +47,6 @@ const DEFAULT: SavedLocation = {
   lat: 40.7128,
   lon: -74.006,
 };
-
-type Mode = "weather" | "precip" | "wind";
 
 export function WeatherApp() {
   /* Deterministic initial value so SSR and the first client (hydration) render
@@ -55,9 +68,10 @@ export function WeatherApp() {
   const tempUnit = resolveTemperatureUnit(unitSettings, units);
   const [menuOpen, setMenuOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [mode, setMode] = useState<Mode>("weather");
   const [detail, setDetail] = useState<MetricKey | null>(null);
   const [unitsOpen, setUnitsOpen] = useState(false);
+  const fontPref = useFontPref();
+  const [alertsOpen, setAlertsOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -69,41 +83,86 @@ export function WeatherApp() {
     return () => document.removeEventListener("mousedown", h);
   }, [menuOpen]);
 
-  const active =
-    locations.find((l) => l.id === activeId) ?? locations[0] ?? DEFAULT;
+  const active = locations.find((l) => l.id === activeId) ?? locations[0] ?? DEFAULT;
 
-  /* placeholderData keeps the previous result visible while a *changed query key*
-     (active location or language) refetches. Without it, a key change briefly
-     swaps `data` back to undefined, the `{current.data && …}` tree unmounts, and
-     the whole dashboard flashes to the spinner — that is the "page refresh". */
+  /* Two separate problems lived in these four queries.
+   *
+   * 1. Units. They were fetched in the *display* unit, so an imperial user got
+   *    °F back and the display code converted it again as if it were °C — hence
+   *    "8° shows as 1170°F". Everything is fetched in metric now and converted
+   *    exactly once, where it is printed.
+   *
+   * 2. Placeholder data. `placeholderData: previous` kept the last result no
+   *    matter which city it belonged to, so switching city briefly showed the
+   *    old city's numbers — "data from another city". The previous result is
+   *    only reused when the coordinates match.
+   */
+  const samePlace = <T,>(
+    previous: T | undefined,
+    previousQuery: { queryKey: readonly unknown[] } | undefined,
+  ) => {
+    const [, lat, lon] = (previousQuery?.queryKey ?? []) as [string, number, number];
+    return lat === active.lat && lon === active.lon ? previous : undefined;
+  };
+
   const current = useQuery({
-    queryKey: ["current", active.lat, active.lon, units, owmLang],
-    queryFn: () => getCurrent(active.lat, active.lon, units, owmLang),
-    placeholderData: (previous) => previous,
+    queryKey: ["current", active.lat, active.lon, "metric", owmLang],
+    queryFn: () => getCurrent(active.lat, active.lon, "metric", owmLang),
+    placeholderData: samePlace,
     refetchOnWindowFocus: false,
   });
   const forecast = useQuery({
-    queryKey: ["forecast", active.lat, active.lon, units, owmLang],
-    queryFn: () => getForecast(active.lat, active.lon, units, owmLang),
-    placeholderData: (previous) => previous,
+    queryKey: ["forecast", active.lat, active.lon, "metric", owmLang],
+    queryFn: () => getForecast(active.lat, active.lon, "metric", owmLang),
+    placeholderData: samePlace,
     refetchOnWindowFocus: false,
   });
   const air = useQuery({
     queryKey: ["air", active.lat, active.lon],
-    queryFn: () => getAir(active.lat, active.lon),
-    placeholderData: (previous) => previous,
+    queryFn: async () => {
+      try {
+        const om = await getAirQuality(active.lat, active.lon);
+        if (om.pm2_5 > 0 || om.pm10 > 0) {
+          const aqi = chinaAqi(om);
+          if (aqi) return { ...om, ...aqi };
+        }
+      } catch {
+        /* fall through to OpenWeather */
+      }
+      const legacy = await getAir(active.lat, active.lon);
+      const c = legacy.list[0].components as Record<string, number>;
+      const converted = {
+        pm2_5: c.pm2_5 ?? 0,
+        pm10: c.pm10 ?? 0,
+        o3: c.o3 ?? 0,
+        no2: c.no2 ?? 0,
+        so2: c.so2 ?? 0,
+        co: c.co ?? 0,
+      };
+      const aqi = chinaAqi(converted);
+      return { ...converted, aqi: aqi?.aqi ?? 0, category: aqi?.category, primary: aqi?.primary };
+    },
+    placeholderData: samePlace,
     refetchOnWindowFocus: false,
   });
   // 1-hour steps + 10 days (OpenWeather's free plan tops out at 3h / 5 days)
   const om = useQuery({
-    queryKey: ["om", active.lat, active.lon, units, lang],
-    queryFn: () => getOpenMeteo(active.lat, active.lon, units, lang),
-    placeholderData: (previous) => previous,
+    queryKey: ["om", active.lat, active.lon, "metric", lang],
+    queryFn: () => getOpenMeteo(active.lat, active.lon, "metric", lang),
+    placeholderData: samePlace,
     refetchOnWindowFocus: false,
   });
 
-  const tz = current.data?.timezone ?? om.data?.utcOffset ?? 0;
-  const nowTs = current.data?.dt ?? Math.floor(Date.now() / 1000);
+  /* Everything below reads `cur`, never `current.data`: it is the observation
+     with the model's series values folded in, so a tile and the chart behind it
+     can never print two different numbers. */
+  const cur = useMemo(
+    () => (current.data ? mergeNow(current.data, om.data?.hourly) : undefined),
+    [current.data, om.data],
+  );
+
+  const tz = cur?.timezone ?? om.data?.utcOffset ?? 0;
+  const nowTs = cur?.dt ?? Math.floor(Date.now() / 1000);
 
   // Hourly: true 1h resolution when Open-Meteo answers, else OWM 3h steps.
   const hourly: OMHour[] = useMemo(() => {
@@ -139,94 +198,177 @@ export function WeatherApp() {
         ? summarizeDaily(forecast.data.list, tz)
         : [];
     const list = base.slice();
-    const cur = current.data;
     if (list.length && cur) {
-      list[0] = {
-        ...list[0],
-        max: Math.max(list[0].max, cur.main.temp, cur.main.temp_max),
-        min: Math.min(list[0].min, cur.main.temp, cur.main.temp_min),
-      };
+      /* Keep today's bar honest: it has to contain the current reading, but a
+         degenerate range (min === max) makes the temperature bar render as a
+         single dot, which reads as broken data. Widen it by a degree instead. */
+      let max = Math.max(list[0].max, cur.main.temp);
+      const min = Math.min(list[0].min, cur.main.temp);
+      if (!(max > min)) {
+        max = Math.round(min + 1);
+      }
+      list[0] = { ...list[0], max, min };
     }
     return list;
-  }, [om.data, forecast.data, current.data, tz]);
+  }, [om.data, forecast.data, cur, tz]);
 
-  const pressureTrend = (() => {
-    const a = hourly[0]?.pressure ?? 0;
-    const b = hourly[Math.min(3, hourly.length - 1)]?.pressure ?? 0;
-    if (!a || !b) return 0;
-    return b - a;
-  })();
+  /* One trend for the tile and the sheet (next three hours, same series). */
+  const pressureTrend = useMemo(
+    () => pressureTrendOf(om.data?.hourly ?? hourly, nowTs),
+    [om.data, hourly, nowTs],
+  );
 
-  const windUnit = windUnitLabel(unitSettings.wind, lang);
-
-  const night = current.data
-    ? isNightAt(current.data.dt, current.data.sys.sunrise, current.data.sys.sunset)
-    : false;
+  const night = cur ? isNightAt(cur.dt, cur.sys.sunrise, cur.sys.sunset) : false;
 
   useEffect(() => {
-    if (!current.data) return;
+    if (!cur) return;
     const root = document.documentElement;
     if (night) root.classList.add("dark");
     else root.classList.remove("dark");
-  }, [night, current.data]);
+  }, [night, cur]);
 
-  const bg = weatherGradient(current.data?.weather[0]?.id, night);
+  const bg = weatherGradient(cur?.weather[0]?.id, night);
 
-  const sentence = useMemo(() => {
-    if (!current.data) return "";
-    const maxWind = hourly.length
-      ? Math.max(...hourly.slice(0, 12).map((h) => h.wind))
-      : current.data.wind.speed;
-    const maxWindConverted = convertWind(maxWind, unitSettings.wind).value;
-    const desc = current.data.weather[0].description;
-    if (lang === "zh") return `今天将持续${desc}。阵风风速最高 ${maxWindConverted.toFixed(0)} ${windUnit}。`;
-    return `${desc.charAt(0).toUpperCase() + desc.slice(1)} conditions today. Wind gusts up to ${maxWindConverted.toFixed(0)} ${windUnit}.`;
-  }, [current.data, hourly, lang, windUnit, unitSettings.wind]);
+  /* 中国气象局 实况: used for the official AQI (0–500). The numeric forecast
+     series stay on Open-Meteo — splicing a station reading into a model curve
+     is what produced earlier "1028 vs 1022" mismatches. */
+  const inChina = active.lat > 17 && active.lat < 54.5 && active.lon > 73 && active.lon < 135.5;
+  const cnObs = useQuery({
+    queryKey: ["cn-obs", active.name, active.lat, active.lon],
+    queryFn: async () => {
+      const r = await fetch(`/api/cn-weather?name=${encodeURIComponent(active.name)}`);
+      if (!r.ok) return null;
+      const j = (await r.json()) as { observation: { aqi?: number; pm25?: number } | null };
+      return j.observation;
+    },
+    enabled: inChina,
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+    retry: 1,
+  });
 
-  const rangeMin = daily.length ? Math.min(...daily.map((d) => d.min)) : 0;
-  const rangeMax = daily.length ? Math.max(...daily.map((d) => d.max)) : 1;
-  const windMaxAll = daily.length
-    ? Math.max(...daily.map((d) => d.windMax ?? 0), 1)
-    : 1;
+  /* Ten-year normals for this calendar date — the baseline the 平均 tile
+     compares today's high against. Cached for a day: it never moves. */
+  const normals = useQuery({
+    queryKey: ["normals", active.lat, active.lon, new Date().toDateString()],
+    queryFn: () => climateNormals(active.lat, active.lon, new Date()),
+    staleTime: 24 * 60 * 60 * 1000,
+    gcTime: 24 * 60 * 60 * 1000,
+    retry: 1,
+    refetchOnWindowFocus: false,
+  });
 
-  const todayHi = daily.length ? Math.round(daily[0].max) : Math.round(current.data?.main.temp ?? 0);
-  const todayLo = daily.length ? Math.round(daily[0].min) : Math.round(current.data?.main.temp ?? 0);
+  /* The highlight needs the *selected day's* hours, which may be tomorrow, so it
+     gets the full series rather than the 24-hour window. */
+  const allHoursForHighlight = om.data?.hourly ?? hourly;
+
+  /* Row a of the dashboard. `highlight` is our own read of today/tomorrow —
+     the one thing worth knowing, not a warning. `alerts` are official
+     warnings from the issuing agency. Together they pick the grid variant. */
+  const highlight = useMemo(
+    () => buildHighlight({ daily, hourly: allHoursForHighlight, tz, now: nowTs, lang, units }),
+    [daily, allHoursForHighlight, tz, nowTs, lang, units],
+  );
+
+  const alertsQuery = useQuery({
+    queryKey: ["alerts", active.lat, active.lon, active.name, lang],
+    queryFn: () => getAlerts({ lat: active.lat, lon: active.lon, place: active.name, lang }),
+    placeholderData: (previous) => previous,
+    refetchOnWindowFocus: false,
+    staleTime: 5 * 60 * 1000,
+  });
+  const alerts = alertsQuery.data ?? [];
+
+  /* 0–500 China AQI. The official figure from 中国天气网 wins when we have it;
+     otherwise it is computed from the Open-Meteo pollutant concentrations. */
+  const airNow = useMemo(() => {
+    const d = air.data;
+    const official = cnObs.data?.aqi;
+    if (typeof official === "number" && official > 0) {
+      return {
+        aqi: official,
+        pm2_5: cnObs.data?.pm25 ?? d?.pm2_5 ?? 0,
+        pm10: d?.pm10 ?? 0,
+        o3: d?.o3 ?? 0,
+        no2: d?.no2,
+        so2: d?.so2,
+        co: d?.co,
+      };
+    }
+    if (!d) return undefined;
+    return {
+      aqi: d.aqi,
+      pm2_5: d.pm2_5,
+      pm10: d.pm10,
+      o3: d.o3,
+      no2: d.no2,
+      so2: d.so2,
+      co: d.co,
+    };
+  }, [air.data, cnObs.data]);
+
+  const todayHi = daily.length ? Math.round(daily[0].max) : Math.round(cur?.main.temp ?? 0);
+  const todayLo = daily.length ? Math.round(daily[0].min) : Math.round(cur?.main.temp ?? 0);
 
   const toDisplayTemp = (celsius: number) => {
-    if (tempUnit === "f") return Math.round(celsius * 9 / 5 + 32);
+    if (tempUnit === "f") return Math.round((celsius * 9) / 5 + 32);
     return Math.round(celsius);
   };
   const tempSuffix = tempUnit === "f" ? "°F" : "°";
 
-  /* The first saved location always plays the role of "My Location" — it is
-     the one the list pins to the top, exactly like the iOS list. */
-  const isMyLocation = locations.length > 0 && locations[0].id === active.id;
+  /* "我的位置" is whichever entry was created by geolocation, not simply the
+     first one in the list. */
+  const isMyLocation = !!active.isCurrent;
 
-  /* `今天` owns a dot on its temperature bar showing where the current reading
-     sits inside the day's range. */
-  const nowPct = (() => {
-    const span = rangeMax - rangeMin || 1;
-    const t = current.data?.main.temp ?? todayHi;
-    return Math.min(Math.max(((t - rangeMin) / span) * 100, 0), 100);
-  })();
-  const modes: { key: Mode; icon: React.ReactNode; label: string }[] = [
-    { key: "weather", icon: <Cloud className="h-4 w-4" />, label: T.t("modeWeather") },
-    { key: "precip", icon: <Droplet className="h-4 w-4" />, label: T.t("modePrecip") },
-    { key: "wind", icon: <WindIcon className="h-4 w-4" />, label: T.t("modeWind") },
-  ];
+  /* One line of status for the top bar: offline beats updating beats idle. */
+  const [online, setOnline] = useState(true);
+  useEffect(() => {
+    const sync = () => setOnline(navigator.onLine);
+    sync();
+    window.addEventListener("online", sync);
+    window.addEventListener("offline", sync);
+    return () => {
+      window.removeEventListener("online", sync);
+      window.removeEventListener("offline", sync);
+    };
+  }, []);
 
-  /* Title + unit line under it, mirroring the heading of the hourly card. */
-  const modeHeading = {
-    weather: {
-      title: T.t("conditions"),
-      sub: `${T.t("tempSub")} (${tempUnit === "f" ? "°F" : "°C"})`,
-    },
-    precip: { title: T.t("modePrecip"), sub: T.t("precipSub") },
-    wind: {
-      title: T.t("modeWind"),
-      sub: `${T.t("windSubSpeed")}（${windUnit}）· ${T.t("gusts")}`,
-    },
-  }[mode];
+  const busy = current.isFetching || om.isFetching || forecast.isFetching || air.isFetching;
+  const status = !online
+    ? { text: T.t("offline"), tone: "warn" as const }
+    : busy
+      ? { text: T.t("updating"), tone: "info" as const }
+      : { text: "", tone: "info" as const };
+
+  /* Geolocation: browser position → reverse geocode → the "我的位置" entry. */
+  const [locating, setLocating] = useState(false);
+  const locate = () => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) return;
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const { latitude: lat, longitude: lon } = pos.coords;
+        let name = T.t("myLocation");
+        let country = "";
+        let state: string | undefined;
+        try {
+          const [geo] = await reverseGeocode(lat, lon);
+          if (geo) {
+            name = geo.name;
+            country = geo.country;
+            state = geo.state;
+          }
+        } catch {
+          /* keep the generic label */
+        }
+        const loc = { id: makeId(lat, lon), name, country, state, lat, lon, isCurrent: true };
+        upsertCurrentLocation(loc);
+        setLocating(false);
+      },
+      () => setLocating(false),
+      { timeout: 10000, maximumAge: 60000 },
+    );
+  };
 
   return (
     <div
@@ -260,77 +402,134 @@ export function WeatherApp() {
           </div>,
           document.body,
         )}
-      <div className="relative mx-auto flex min-h-screen w-full min-w-0 max-w-2xl flex-col px-4 pb-6 pt-3 md:px-6 lg:max-w-6xl lg:pb-8">
+      {/* Corner controls. Portaled to <body>: `.page-enter` keeps
+         `will-change: transform`, which would trap `position: fixed` inside the
+         page box and drag the buttons along with the content column. */}
+      {createPortal(
+        <div className="pointer-events-none fixed inset-x-0 top-0 z-40">
+          <div className="flex items-start justify-between px-3 pt-[max(0.5rem,env(safe-area-inset-top))]">
+            <button
+              onClick={() => setDrawerOpen(true)}
+              className="sky-chip pointer-events-auto inline-flex h-10 w-10 items-center justify-center"
+              aria-label={T.t("cityList")}
+            >
+              <List className="h-4 w-4" />
+            </button>
+
+            <div className="relative pointer-events-auto" ref={menuRef}>
+              <button
+                onClick={() => setMenuOpen((v) => !v)}
+                className="sky-chip inline-flex h-10 w-10 items-center justify-center"
+                aria-label="Menu"
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </button>
+              {menuOpen && (
+                <div className="menu-pop absolute right-0 top-full z-40 mt-2 w-52 overflow-hidden rounded-2xl border border-white/15 bg-[rgba(12,18,28,0.92)] text-sm backdrop-blur-2xl shadow-2xl">
+                  <MenuItem
+                    icon={<Pencil className="h-4 w-4" />}
+                    label={T.t("editList")}
+                    to="/cities"
+                    onClick={() => setMenuOpen(false)}
+                  />
+                  <div className="h-px bg-white/10" />
+                  <MenuItem
+                    icon={<Navigation className="h-4 w-4" />}
+                    label={T.t("useMyLocation")}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      locate();
+                    }}
+                  />
+                  <div className="h-px bg-white/10" />
+                  <MenuItem
+                    icon={<span className="w-4 text-center">°C</span>}
+                    label={T.t("celsius")}
+                    checked={units === "metric"}
+                    onClick={() => {
+                      setUnitsPref("metric");
+                      setMenuOpen(false);
+                    }}
+                  />
+                  <MenuItem
+                    icon={<span className="w-4 text-center">°F</span>}
+                    label={T.t("fahrenheit")}
+                    checked={units === "imperial"}
+                    onClick={() => {
+                      setUnitsPref("imperial");
+                      setMenuOpen(false);
+                    }}
+                  />
+                  <div className="h-px bg-white/10" />
+                  <MenuItem
+                    icon={<span className="w-4 text-center text-xs">U</span>}
+                    label={T.t("units")}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setUnitsOpen(true);
+                    }}
+                  />
+                  <div className="h-px bg-white/10" />
+                  <MenuItem
+                    icon={<span className="w-4 text-center text-xs">Aa</span>}
+                    label={T.t("fontDefault")}
+                    checked={fontPref === "default"}
+                    onClick={() => {
+                      setFontPref("default");
+                      setMenuOpen(false);
+                    }}
+                  />
+                  <MenuItem
+                    icon={<span className="w-4 text-center text-xs italic">Aa</span>}
+                    label={T.t("fontHandwriting")}
+                    checked={fontPref === "handwriting"}
+                    onClick={() => {
+                      setFontPref("handwriting");
+                      setMenuOpen(false);
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
+
+      {/* Status band: it sits *above* the page, and the page is pushed down by
+         exactly its height — the message never competes with the buttons. */}
+      <div className="status-band" data-visible={status.text ? "true" : "false"} aria-live="polite">
+        <div className="flex h-9 items-center justify-center px-14 text-center">
+          <span
+            key={status.text}
+            className={`status-line truncate text-[13px] ${
+              status.tone === "warn" ? "text-amber-200" : "text-white/70"
+            }`}
+          >
+            {status.text}
+          </span>
+        </div>
+      </div>
+
+      <div
+        className="page-shift relative mx-auto flex min-h-screen w-full min-w-0 max-w-2xl flex-col px-4 pb-6 pt-14 md:px-6 lg:max-w-[86rem] lg:pb-8"
+        data-band={status.text ? "true" : "false"}
+      >
         {/* Top bar. On phones the city list lives in the floating bar at the
            bottom (where the thumb is); on wide screens it opens the side
            panel, so only then does a top-left control appear. */}
-        <header className="flex items-center gap-2">
-          <button
-            onClick={() => setDrawerOpen(true)}
-            className="sky-chip hidden h-11 w-11 items-center justify-center lg:inline-flex"
-            aria-label={T.t("cityList")}
-          >
-            <List className="h-4 w-4" />
-          </button>
-          <div className="relative ml-auto" ref={menuRef}>
-            <button
-              onClick={() => setMenuOpen((v) => !v)}
-              className="sky-chip inline-flex h-11 w-11 items-center justify-center"
-              aria-label="Menu"
-            >
-              <MoreHorizontal className="h-4 w-4" />
-            </button>
-            {menuOpen && (
-              <div className="menu-pop absolute right-0 top-full z-40 mt-2 w-52 overflow-hidden rounded-2xl border border-white/15 bg-black/60 text-sm backdrop-blur-2xl shadow-2xl">
-                <MenuItem
-                  icon={<Pencil className="h-4 w-4" />}
-                  label={T.t("editList")}
-                  to="/cities"
-                  onClick={() => setMenuOpen(false)}
-                />
-                <div className="h-px bg-white/10" />
-                <MenuItem
-                  icon={<span className="w-4 text-center">°C</span>}
-                  label={T.t("celsius")}
-                  checked={units === "metric"}
-                  onClick={() => { setUnitsPref("metric"); setMenuOpen(false); }}
-                />
-                <MenuItem
-                  icon={<span className="w-4 text-center">°F</span>}
-                  label={T.t("fahrenheit")}
-                  checked={units === "imperial"}
-                  onClick={() => { setUnitsPref("imperial"); setMenuOpen(false); }}
-                />
-                <div className="h-px bg-white/10" />
-                <MenuItem
-                  icon={<span className="w-4 text-center text-xs">U</span>}
-                  label={T.t("units")}
-                  onClick={() => { setMenuOpen(false); setUnitsOpen(true); }}
-                />
-                <div className="h-px bg-white/10" />
-                <MenuItem
-                  icon={<List className="h-4 w-4" />}
-                  label={T.t("cityList")}
-                  to="/cities"
-                  onClick={() => setMenuOpen(false)}
-                />
-              </div>
-            )}
-          </div>
-        </header>
-
         <main className="flex min-w-0 flex-1 flex-col gap-4">
-          {!current.data && current.isLoading && (
+          {!cur && current.isLoading && (
             <div className="flex items-center justify-center py-24">
               <Loader2 className="h-8 w-8 animate-spin text-white/70" />
             </div>
           )}
-          {!current.data && current.isError && (
+          {!cur && current.isError && (
             <div className="rounded-2xl border border-red-300/30 bg-red-500/20 p-4 text-sm">
               {T.t("errorLoad")}
             </div>
           )}
-          {current.data && (
+          {cur && (
             <>
               {/* Hero — same vertical rhythm as the iOS app: place label, city,
                  reading, high/low, then feels-like. Nothing else competes. */}
@@ -344,7 +543,7 @@ export function WeatherApp() {
                     className="font-thin leading-[0.94] tracking-[-0.03em]"
                     style={{ fontSize: "clamp(68px, 19vw, 104px)" }}
                   >
-                    {toDisplayTemp(current.data.main.temp)}
+                    {toDisplayTemp(cur.main.temp)}
                   </span>
                   <span
                     className="font-thin leading-none text-white/90"
@@ -353,347 +552,73 @@ export function WeatherApp() {
                     {tempSuffix}
                   </span>
                 </div>
-                <div className="mt-1.5 flex items-center justify-center gap-3 text-white/95">
-                  <StackedStat
-                    label={T.t("high")}
-                    value={`${toDisplayTemp(todayHi)}${tempSuffix}`}
-                  />
-                  <StackedStat
-                    label={T.t("low")}
-                    value={`${toDisplayTemp(todayLo)}${tempSuffix}`}
-                  />
+                {/* High/low inline: stacked single characters (最 over 高) read
+                   as broken type at this size. */}
+                <div className="mt-1.5 flex items-baseline justify-center gap-4 text-[15px] text-white/85">
+                  <span className="flex items-baseline gap-1.5">
+                    <span className="text-white/65">{T.t("high")}</span>
+                    <span className="text-[17px] font-medium tabular-nums text-white">
+                      {toDisplayTemp(todayHi)}
+                      {tempSuffix}
+                    </span>
+                  </span>
+                  <span className="h-3.5 w-px self-center bg-white/25" aria-hidden />
+                  <span className="flex items-baseline gap-1.5">
+                    <span className="text-white/65">{T.t("low")}</span>
+                    <span className="text-[17px] font-medium tabular-nums text-white">
+                      {toDisplayTemp(todayLo)}
+                      {tempSuffix}
+                    </span>
+                  </span>
                 </div>
                 <p className="mt-1.5 text-[15px] text-white/85">
                   {T.t("feelsLikeInline")}
-                  {toDisplayTemp(current.data.main.feels_like)}
+                  {toDisplayTemp(cur.main.feels_like)}
                   {tempSuffix}
                 </p>
               </section>
 
-              {/* Hourly — heading + readout switcher on top, the day summary
-                 under them, then the strip. Same stack as the iOS card. */}
-              <section className="sky-card min-w-0 overflow-hidden">
-                <div className="flex items-start justify-between gap-3 px-4 pt-3.5">
-                  <div className="min-w-0">
-                    <h2 className="truncate text-[17px] font-medium leading-tight">
-                      {modeHeading.title}
-                    </h2>
-                    <p className="mt-0.5 truncate text-[13px] leading-tight text-white/70">
-                      {modeHeading.sub}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center rounded-full bg-white/12 p-0.5">
-                    {modes.map((m, i) => (
-                      <Fragment key={m.key}>
-                        {i === 2 && (
-                          <span className="mx-0.5 h-5 w-px shrink-0 bg-white/20" aria-hidden />
-                        )}
-                        <button
-                          onClick={() => setMode(m.key)}
-                          aria-label={m.label}
-                          aria-pressed={mode === m.key}
-                          className={`flex h-8 w-9 items-center justify-center rounded-full transition duration-200 ease-out ${
-                            mode === m.key
-                              ? "bg-white/80 text-slate-900"
-                              : "text-white/80 hover:text-white"
-                          }`}
-                        >
-                          {m.icon}
-                        </button>
-                      </Fragment>
-                    ))}
-                  </div>
-                </div>
+              <Dashboard
+                cur={cur}
+                hourly={hourly}
+                allHours={om.data?.hourly ?? hourly}
+                daily={daily}
+                tz={tz}
+                lang={lang}
+                T={T}
+                units={units}
+                unitSettings={unitSettings}
+                air={airNow}
+                pressureTrend={pressureTrend}
+                normalHigh={normals.data?.high}
+                highlight={highlight}
+                alerts={alerts}
+                onOpenAlerts={() => setAlertsOpen(true)}
+                lat={active.lat}
+                lon={active.lon}
+                place={active.name}
+                onOpen={setDetail}
+              />
 
-                <p className="mt-3 border-y border-white/12 px-4 py-2 text-[13px] leading-snug text-white/90">
-                  {sentence}
+              <footer className="space-y-0.5 pb-12 pt-2 text-center text-xs leading-relaxed text-white/55 lg:pb-2">
+                <p>
+                  {T.t("dataFrom")} · {T.t("updated")} {formatTimeL(cur.dt, tz)}
                 </p>
-
-                {/* No horizontal padding: the first column's centred label then
-                   lands exactly on the card's text edge, flush with the
-                   heading above it. */}
-                <div className="scrollbar-none flex overflow-x-auto py-3">
-                  {hourly.map((h, i) => {
-                    const next = hourly[i + 1]?.dt ?? Infinity;
-                    const sun = current.data;
-                    const isSunrise =
-                      mode === "weather" &&
-                      !!sun &&
-                      h.dt <= sun.sys.sunrise &&
-                      next > sun.sys.sunrise;
-                    const isSunset =
-                      mode === "weather" &&
-                      !!sun &&
-                      h.dt <= sun.sys.sunset &&
-                      next > sun.sys.sunset;
-                    const marker = isSunrise ? "sunrise" : isSunset ? "sunset" : null;
-                    return (
-                      <div
-                        key={h.dt}
-                        className="flex w-[58px] shrink-0 flex-col items-center gap-1.5 lg:w-auto lg:min-w-0 lg:flex-1"
-                      >
-                        <span className="text-[13px] font-medium text-white/85">
-                          {marker && sun
-                            ? formatTimeL(isSunrise ? sun.sys.sunrise : sun.sys.sunset, tz)
-                            : i === 0
-                              ? T.t("now")
-                              : formatHourL(h.dt, tz, lang)}
-                        </span>
-
-                        {mode === "weather" && (
-                          <>
-                            <img
-                              src={
-                                marker
-                                  ? isSunrise
-                                    ? sunriseIcon
-                                    : sunsetIcon
-                                  : weatherImageForWmo(h.code, !h.isDay)
-                              }
-                              alt=""
-                              className="h-8 w-8 object-contain"
-                            />
-                            <span className="text-[15px] font-medium">
-                              {marker
-                                ? T.t(isSunrise ? "sunrise" : "sunset")
-                                : `${Math.round(h.temp)}°`}
-                            </span>
-                          </>
-                        )}
-
-                        {mode === "precip" && (
-                          <>
-                            <div className="flex h-8 w-2.5 items-end overflow-hidden rounded-full bg-white/20">
-                              <div
-                                className="w-full rounded-full bg-sky-300"
-                                style={{ height: `${Math.max(Math.round(h.pop * 100), 4)}%` }}
-                              />
-                            </div>
-                            <span className="text-[15px] font-medium text-sky-100">
-                              {Math.round(h.pop * 100)}%
-                            </span>
-                          </>
-                        )}
-
-                        {mode === "wind" && (
-                          <>
-                            <span className="flex h-8 flex-col items-center justify-center leading-none">
-                              <span className="text-[17px] font-medium">
-                                {convertWind(h.wind, unitSettings.wind).value.toFixed(0)}
-                              </span>
-                              <span className="mt-1 text-[11px] text-white/70">{windUnit}</span>
-                            </span>
-                            <Navigation
-                              className="h-3.5 w-3.5 text-white/70"
-                              style={{ transform: `rotate(${h.windDeg + 180}deg)` }}
-                            />
-                          </>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-
-              {/* Forecast list + metric tiles. Stacked on phones; on wide
-                 screens they sit side by side so neither column ends in a
-                 stretch of empty sky. */}
-              <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:items-start">
-                {/* Daily */}
-                <section className="sky-card min-w-0">
-                  <h2 className="flex items-center gap-1.5 px-4 pb-1 pt-3.5 text-[17px] font-medium">
-                    <CalendarDays className="h-4 w-4 shrink-0 text-white/70" />
-                    <span className="truncate">{T.t("tenDay")}</span>
-                  </h2>
-                  <div className="px-4 pb-2">
-                    <div className="divide-y divide-white/12">
-                      {daily.map((d, i) => {
-                        const leftPct = ((d.min - rangeMin) / (rangeMax - rangeMin || 1)) * 100;
-                        const widthPct = ((d.max - d.min) / (rangeMax - rangeMin || 1)) * 100;
-                        const pop = Math.round((d.pop ?? 0) * 100);
-                        const wind = Math.round(d.windMax ?? 0);
-                        return (
-                          <div
-                            key={d.dt}
-                            className="grid grid-cols-[3.25rem_1.75rem_minmax(0,1fr)] items-center gap-x-2 py-2"
-                          >
-                            <span className="truncate text-[15px] text-white/90">
-                              {formatDayL(d.dt, tz, lang, i === 0)}
-                            </span>
-                            <img
-                              src={
-                                typeof d.code === "number"
-                                  ? weatherImageForWmo(d.code, false)
-                                  : weatherImageFromIcon(d.icon)
-                              }
-                              alt=""
-                              className="h-7 w-7 object-contain"
-                            />
-
-                            {mode === "weather" && (
-                              <div className="flex min-w-0 items-center gap-2 text-[15px] tabular-nums">
-                                <span className="w-8 shrink-0 text-right text-white/55">
-                                  {toDisplayTemp(d.min)}
-                                  {tempSuffix}
-                                </span>
-                                <div className="relative h-1.5 min-w-0 flex-1 rounded-full bg-white/20">
-                                  <div
-                                    className="absolute top-0 h-full rounded-full"
-                                    style={{
-                                      left: `${leftPct}%`,
-                                      width: `${Math.max(widthPct, 6)}%`,
-                                      /* 每日温度条按温度真实值从左(低)到右(高)水平渐变，
-                                       与详细卡片温度曲线的色阶 (temperatureStrokeColor) 完全一致：
-                                       冷蓝 → 青绿 → 黄绿 → 金黄 → 橙 → 红 → 深红。
-                                       在 [d.min, d.max] 区间采样 12 个点生成 stops，保证平滑。 */
-                                      background: (() => {
-                                        const N = 12;
-                                        const parts: string[] = [];
-                                        for (let i = 0; i <= N; i++) {
-                                          const tCelsius = d.min + (i / N) * (d.max - d.min);
-                                          const pct = (i / N) * 100;
-                                          parts.push(
-                                            `${temperatureStrokeColor(tCelsius)} ${pct.toFixed(2)}%`,
-                                          );
-                                        }
-                                        return `linear-gradient(to right, ${parts.join(", ")})`;
-                                      })(),
-                                    }}
-                                  />
-                                  {/* Where we are right now inside today's range. */}
-                                  {i === 0 && (
-                                    <span
-                                      className="absolute top-1/2 h-[7px] w-[7px] rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.45)]"
-                                      style={{
-                                        left: `${nowPct}%`,
-                                        transform: "translate(-50%,-50%)",
-                                      }}
-                                    />
-                                  )}
-                                </div>
-                                <span className="w-8 shrink-0 text-white">
-                                  {toDisplayTemp(d.max)}
-                                  {tempSuffix}
-                                </span>
-                              </div>
-                            )}
-
-                            {mode === "precip" && (
-                              <div className="flex min-w-0 items-center gap-2 text-sm tabular-nums">
-                                <div className="h-1.5 min-w-0 flex-1 rounded-full bg-white/20">
-                                  <div
-                                    className="h-full rounded-full bg-sky-300"
-                                    style={{ width: `${pop}%` }}
-                                  />
-                                </div>
-                                <span className="w-12 shrink-0 text-right text-sky-100">
-                                  {pop}%
-                                </span>
-                                {d.precip !== undefined && (
-                                  <span className="w-14 shrink-0 text-right text-xs text-white/60">
-                                    {formatPrecip(d.precip, unitSettings.precipitation)}
-                                  </span>
-                                )}
-                              </div>
-                            )}
-
-                            {mode === "wind" && (
-                              <div className="flex min-w-0 items-center gap-2 text-sm tabular-nums">
-                                <Navigation
-                                  className="h-3.5 w-3.5 shrink-0 text-white/80"
-                                  style={{ transform: `rotate(${(d.windDeg ?? 0) + 180}deg)` }}
-                                />
-                                <div className="h-1.5 min-w-0 flex-1 rounded-full bg-white/20">
-                                  <div
-                                    className="h-full rounded-full bg-teal-200"
-                                    style={{ width: `${(wind / windMaxAll) * 100}%` }}
-                                  />
-                                </div>
-                                <span className="flex w-16 shrink-0 items-baseline justify-end gap-1 text-right text-white sm:w-20">
-                                  {convertWind(wind, unitSettings.wind).value.toFixed(0)}
-                                  <span className="text-xs text-white/60">{windUnit}</span>
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </section>
-
-                {/* Detail cards */}
-                <WeatherCards
-                  cur={current.data}
-                  daily={daily}
-                  T={T}
-                  lang={lang}
-                  tz={tz}
-                  units={units}
-                  unitSettings={unitSettings}
-                  pop={hourly[0]?.pop ?? 0}
-                  todayHi={todayHi}
-                  pressureTrend={pressureTrend}
-                  onOpen={setDetail}
-                  air={
-                    air.data
-                      ? {
-                          aqi: air.data.list[0].main.aqi,
-                          pm2_5: air.data.list[0].components.pm2_5,
-                          pm10: air.data.list[0].components.pm10,
-                          o3: air.data.list[0].components.o3,
-                        }
-                      : undefined
-                  }
-                />
-              </div>
-
-              {detail && (
-                <MetricDetail
-                  metric={detail}
-                  onClose={() => setDetail(null)}
-                  hours={om.data?.hourly ?? hourly}
-                  days={om.data?.daily ?? daily}
-                  tz={tz}
-                  lang={lang}
-                  T={T}
-                  units={units}
-                  unitSettings={unitSettings}
-                  cur={current.data}
-                  air={
-                    air.data
-                      ? {
-                          aqi: air.data.list[0].main.aqi,
-                          pm2_5: air.data.list[0].components.pm2_5,
-                          pm10: air.data.list[0].components.pm10,
-                          o3: air.data.list[0].components.o3,
-                        }
-                      : undefined
-                  }
-                />
-              )}
-
-              <footer className="pb-12 pt-2 text-center text-xs text-white/55 lg:pb-2">
-                {T.t("dataFrom")} · {T.t("updated")} {formatTimeL(current.data.dt, tz)}
+                <p className="text-white/40">{T.t("radarCredit")}</p>
               </footer>
             </>
           )}
         </main>
       </div>
 
-      {/* Floating bar — the two things you actually reach for while reading the
-         forecast, parked where the thumb is. The page dots double as a city
-         switcher, so changing location never costs a navigation.
-
-         Portaled to <body>: `.page-enter` keeps `will-change: transform`, which
-         makes the page element a containing block that would trap
-         `position: fixed` inside its own box. */}
-      {current.data &&
-        locations.length > 0 &&
+      {/* Page dots — the city switcher, parked where the thumb is. The list
+         button moved to the top bar (see the sheet: both buttons live there at
+         every breakpoint), so this bar is only the dots. */}
+      {cur &&
+        locations.length > 1 &&
         createPortal(
           <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
-            <div className="mx-auto grid w-full max-w-2xl grid-cols-[1fr_auto_1fr] items-center px-4 md:px-6">
-              <span aria-hidden />
+            <div className="mx-auto flex w-full max-w-2xl justify-center px-4 md:px-6">
               <div className="sky-bar pointer-events-auto flex items-center gap-1.5 px-3.5 py-2.5">
                 {locations.map((l) => (
                   <button
@@ -707,35 +632,53 @@ export function WeatherApp() {
                   />
                 ))}
               </div>
-              <Link
-                to="/cities"
-                className="sky-chip pointer-events-auto inline-flex h-11 w-11 items-center justify-center justify-self-end"
-                aria-label={T.t("cityList")}
-              >
-                <List className="h-4 w-4" />
-              </Link>
             </div>
           </div>,
           document.body,
         )}
+
+      {detail && cur && (
+        <MetricDetail
+          metric={detail}
+          onClose={() => setDetail(null)}
+          hours={om.data?.hourly ?? hourly}
+          days={daily}
+          tz={tz}
+          lang={lang}
+          T={T}
+          units={units}
+          unitSettings={unitSettings}
+          cur={cur}
+          pressureTrend={pressureTrend}
+          air={airNow}
+        />
+      )}
+
+      {alertsOpen && alerts.length > 0 && (
+        <AlertSheet alerts={alerts} lang={lang} tz={tz} onClose={() => setAlertsOpen(false)} />
+      )}
 
       {unitsOpen && <UnitSettingsSheet onClose={() => setUnitsOpen(false)} />}
     </div>
   );
 }
 
-/* "最高 23°" — the label is set vertically so it can stay small while the
-   number stays loud. Splitting on characters keeps it working for 最高/最低
-   and for the single-letter H/L. */
-function StackedStat({ label, value }: { label: string; value: string }) {
+/**
+ * The one line of status the top bar can show. It slides down when it appears
+ * and back up when it goes — the animation is on the text itself, so the bar
+ * keeps its height and the buttons never move.
+ */
+function StatusMessage({ text, tone }: { text: string; tone: "info" | "warn" }) {
+  if (!text) return <span className="min-w-0 flex-1" aria-hidden />;
   return (
-    <span className="inline-flex items-start gap-1">
-      <span className="flex flex-col pt-[3px] text-[11px] font-normal leading-[1.12] text-white/75">
-        {[...label].map((ch, i) => (
-          <span key={i}>{ch}</span>
-        ))}
-      </span>
-      <span className="text-[22px] leading-none">{value}</span>
+    <span
+      key={text}
+      role="status"
+      className={`status-line min-w-0 flex-1 truncate text-[13px] ${
+        tone === "warn" ? "text-amber-200" : "text-white/70"
+      }`}
+    >
+      {text}
     </span>
   );
 }

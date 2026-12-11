@@ -1,126 +1,194 @@
-import type { ForecastItem } from "@/lib/weather";
 import type { Lang } from "@/lib/i18n";
+import type { OMHour } from "@/lib/openmeteo";
 
-export type Highlight = {
-  kind: "rain" | "storm" | "snow" | "heat" | "cold" | "wind" | "drop" | "clear";
+/**
+ * 天气重点 — the one thing worth knowing about the day in front of you.
+ *
+ * The window follows the wall clock, not the data: until 20:00 local time the
+ * tile summarizes *today*, after 20:00 it summarizes *tomorrow*. Once the day
+ * is nearly over, "today" has nothing left to say, and mixing tomorrow's hours
+ * into a "今天" sentence was the bug this replaces — every branch now reads
+ * only from the selected day.
+ *
+ * This is not a warning (see lib/alerts.ts): it is our own read of the forecast,
+ * so it only appears when something actually stands out.
+ */
+
+export type HighlightKind =
+  "tempDrop" | "tempRise" | "rain" | "snow" | "storm" | "wind" | "heat" | "cold" | "fog";
+
+export interface Highlight {
+  kind: HighlightKind;
+  day: "today" | "tomorrow";
   text: string;
-};
-
-function dayLabel(unix: number, tz: number, lang: Lang, nowUnix: number) {
-  const dayIdx = Math.floor((unix + tz) / 86400) - Math.floor((nowUnix + tz) / 86400);
-  const DAYS = {
-    zh: ["周日", "周一", "周二", "周三", "周四", "周五", "周六"],
-    en: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
-  } as const;
-  if (dayIdx <= 0) return lang === "zh" ? "今天" : "today";
-  if (dayIdx === 1) return lang === "zh" ? "明天" : "tomorrow";
-  const d = new Date((unix + tz) * 1000);
-  const name = DAYS[lang][d.getUTCDay()];
-  return lang === "zh" ? name : `on ${name}`;
+  /** The number that carries the point, e.g. "-8°" or "70%". */
+  value: string;
+  /** What that number is, e.g. "降温" / "降雨概率". */
+  label: string;
 }
 
-/** Detect notable weather events in the coming days from the 3-hourly forecast. */
-export function buildHighlights(
-  list: ForecastItem[],
-  tz: number,
-  nowUnix: number,
-  lang: Lang,
-  units: "metric" | "imperial",
-): Highlight[] {
-  if (!list.length) return [];
+interface DayLike {
+  dt: number;
+  min: number;
+  max: number;
+  pop?: number;
+  precip?: number;
+  windMax?: number;
+  code?: number;
+  sunrise?: number;
+  sunset?: number;
+}
+
+/** Hour after which the tile looks at tomorrow instead of today. */
+export const EVENING_CUTOFF_HOUR = 20;
+
+export function buildHighlight(args: {
+  daily: DayLike[];
+  hourly: OMHour[];
+  tz: number;
+  now: number;
+  lang: Lang;
+  units: "metric" | "imperial";
+}): Highlight | null {
+  const { daily, hourly, tz, now, lang, units } = args;
+  if (!daily.length) return null;
+
   const zh = lang === "zh";
-  const out: Highlight[] = [];
-  const L = (u: number) => dayLabel(u, tz, lang, nowUnix);
-  const windUnit = units === "metric" ? (zh ? "米/秒" : "m/s") : "mph";
-  const hotLimit = units === "metric" ? 35 : 95;
-  const coldLimit = units === "metric" ? 0 : 32;
-  const windLimit = units === "metric" ? 10.8 : 24;
+  const imperial = units === "imperial";
 
-  const storm = list.find((i) => i.weather[0].id >= 200 && i.weather[0].id < 300);
-  if (storm)
-    out.push({
-      kind: "storm",
-      text: zh
-        ? `${L(storm.dt)}可能出现雷暴天气，注意防范。`
-        : `Thunderstorms expected ${L(storm.dt)}.`,
-    });
+  const localHour = new Date((now + tz) * 1000).getUTCHours();
+  const target = localHour >= EVENING_CUTOFF_HOUR ? 1 : 0;
+  if (!daily[target]) return null;
 
-  const snow = list.find((i) => i.weather[0].id >= 600 && i.weather[0].id < 700);
-  if (snow)
-    out.push({
-      kind: "snow",
-      text: zh ? `${L(snow.dt)}有降雪。` : `Snow expected ${L(snow.dt)}.`,
-    });
+  const picked = daily[target];
+  const dayKey = (unix: number) => Math.floor((unix + tz) / 86400);
+  const targetKey = dayKey(picked.dt);
+  const dayHours = hourly.filter((h) => dayKey(h.dt) === targetKey);
+  const when = target === 1 ? (zh ? "明天" : "tomorrow") : zh ? "今天" : "today";
+  const which: "today" | "tomorrow" = target === 1 ? "tomorrow" : "today";
 
-  const rain = list.find((i) => (i.pop ?? 0) >= 0.5 && i.weather[0].id >= 300 && i.weather[0].id < 600);
-  if (rain && !storm)
-    out.push({
-      kind: "rain",
-      text: zh
-        ? `${L(rain.dt)}有较大概率降雨（${Math.round((rain.pop ?? 0) * 100)}%），记得带伞。`
-        : `Rain likely ${L(rain.dt)} (${Math.round((rain.pop ?? 0) * 100)}% chance).`,
-    });
+  /* Comparisons happen in the units the data is in (always °C / m/s — the app
+     fetches metric); `imperial` only decides how numbers are printed. Comparing
+     °C data against °F thresholds is how a 36 °C heatwave once went unnoticed. */
+  const deg = imperial ? "°F" : "°";
+  const fmtTemp = (c: number) => (imperial ? Math.round((c * 9) / 5 + 32) : Math.round(c));
+  const fmtGust = (ms: number) => (imperial ? Math.round(ms * 2.23694) : Math.round(ms));
+  const gustUnit = imperial ? "mph" : "m/s";
+  const hotLimit = 35;
+  const coldLimit = 0;
+  const gustLimit = 15;
+  const swingLimit = 5;
 
-  const hot = list.reduce<ForecastItem | null>(
-    (a, b) => (!a || b.main.temp_max > a.main.temp_max ? b : a),
-    null,
-  );
-  if (hot && hot.main.temp_max >= hotLimit)
-    out.push({
-      kind: "heat",
-      text: zh
-        ? `${L(hot.dt)}最高气温可达 ${Math.round(hot.main.temp_max)}°，注意防暑。`
-        : `Highs reach ${Math.round(hot.main.temp_max)}° ${L(hot.dt)} — stay cool.`,
-    });
-
-  const cold = list.reduce<ForecastItem | null>(
-    (a, b) => (!a || b.main.temp_min < a.main.temp_min ? b : a),
-    null,
-  );
-  if (cold && cold.main.temp_min <= coldLimit)
-    out.push({
-      kind: "cold",
-      text: zh
-        ? `${L(cold.dt)}最低气温 ${Math.round(cold.main.temp_min)}°，注意保暖。`
-        : `Lows near ${Math.round(cold.main.temp_min)}° ${L(cold.dt)} — bundle up.`,
-    });
-
-  const windy = list.find((i) => i.wind.speed >= windLimit);
-  if (windy)
-    out.push({
-      kind: "wind",
-      text: zh
-        ? `${L(windy.dt)}风力较大，最高 ${windy.wind.speed.toFixed(0)} ${windUnit}。`
-        : `Strong winds ${L(windy.dt)}, up to ${windy.wind.speed.toFixed(0)} ${windUnit}.`,
-    });
-
-  // Sharp temperature drop between consecutive days
-  const byDay = new Map<number, number[]>();
-  for (const i of list) {
-    const k = Math.floor((i.dt + tz) / 86400);
-    if (!byDay.has(k)) byDay.set(k, []);
-    byDay.get(k)!.push(i.main.temp_max);
-  }
-  const days = [...byDay.entries()].map(([k, v]) => ({ k, max: Math.max(...v) }));
-  for (let i = 1; i < days.length; i++) {
-    const delta = days[i].max - days[i - 1].max;
-    if (delta <= -6) {
-      const unix = days[i].k * 86400 - tz + 43200;
-      out.push({
-        kind: "drop",
+  /* ── 1. Day-over-day swing (only meaningful when looking at tomorrow) ── */
+  const prev = daily[target - 1];
+  if (prev) {
+    const delta = picked.max - prev.max;
+    if (delta <= -swingLimit)
+      return {
+        kind: "tempDrop",
+        day: which,
+        value: `-${Math.abs(Math.round(delta))}${deg}`,
+        label: zh ? "降温" : "Drop",
         text: zh
-          ? `${L(unix)}气温骤降约 ${Math.abs(Math.round(delta))}°，注意添衣。`
-          : `Temperature drops about ${Math.abs(Math.round(delta))}° ${L(unix)}.`,
-      });
-      break;
-    }
+          ? `${when}最高气温 ${fmtTemp(picked.max)}${deg}，比今天低 ${Math.abs(Math.round(delta))}°，注意添衣。`
+          : `${when} peaks at ${fmtTemp(picked.max)}${deg}, ${Math.abs(Math.round(delta))}° colder than today.`,
+      };
+    if (delta >= swingLimit)
+      return {
+        kind: "tempRise",
+        day: which,
+        value: `+${Math.round(delta)}${deg}`,
+        label: zh ? "升温" : "Rise",
+        text: zh
+          ? `${when}最高气温 ${fmtTemp(picked.max)}${deg}，比今天高 ${Math.round(delta)}°。`
+          : `${when} peaks at ${fmtTemp(picked.max)}${deg}, ${Math.round(delta)}° warmer than today.`,
+      };
   }
 
-  if (!out.length)
-    out.push({
-      kind: "clear",
-      text: zh ? "未来一周内没有明显的天气变化。" : "No significant weather expected this week.",
-    });
+  /* ── 2. Precipitation inside the selected day only ── */
+  const wet = dayHours.filter((h) => h.pop >= 0.5 || h.precip > 0.2);
+  if (wet.length) {
+    const peak = Math.max(...wet.map((h) => h.pop));
+    const pct = `${Math.round(peak * 100)}%`;
+    const snowing = wet.some((h) => h.code >= 71 && h.code <= 86);
+    if (snowing)
+      return {
+        kind: "snow",
+        day: which,
+        value: pct,
+        label: zh ? "降雪概率" : "Snow chance",
+        text: zh ? `${when}有雪，降水概率 ${pct}。` : `Snow ${when}, ${pct} chance.`,
+      };
+    if (wet.some((h) => h.code >= 95))
+      return {
+        kind: "storm",
+        day: which,
+        value: pct,
+        label: zh ? "雷雨概率" : "Storm chance",
+        text: zh
+          ? `${when}可能有雷雨，降水概率 ${pct}。`
+          : `Thunderstorms possible ${when}, ${pct} chance.`,
+      };
+    return {
+      kind: "rain",
+      day: which,
+      value: pct,
+      label: zh ? "降雨概率" : "Rain chance",
+      text: zh
+        ? `${when}有雨，降水概率 ${pct}，记得带伞。`
+        : `Rain ${when}, ${pct} chance. Bring an umbrella.`,
+    };
+  }
 
-  return out.slice(0, 4);
+  /* ── 3. Wind ── */
+  const gusty = dayHours.reduce<OMHour | null>((a, b) => (!a || b.gust > a.gust ? b : a), null);
+  if (gusty && gusty.gust >= gustLimit) {
+    const unit = gustUnit;
+    return {
+      kind: "wind",
+      day: which,
+      value: `${fmtGust(gusty.gust)} ${unit}`,
+      label: zh ? "阵风" : "Gusts",
+      text: zh
+        ? `${when}阵风可达 ${fmtGust(gusty.gust)} ${unit}，注意高空坠物。`
+        : `Gusts to ${fmtGust(gusty.gust)} ${unit} ${when}.`,
+    };
+  }
+
+  /* ── 4. Extremes of the selected day ── */
+  if (picked.max >= hotLimit)
+    return {
+      kind: "heat",
+      day: which,
+      value: `${fmtTemp(picked.max)}${deg}`,
+      label: zh ? "最高气温" : "High",
+      text: zh
+        ? `${when}最高 ${fmtTemp(picked.max)}${deg}，注意防暑补水。`
+        : `Highs of ${fmtTemp(picked.max)}${deg} ${when} — stay hydrated.`,
+    };
+  if (picked.min <= coldLimit)
+    return {
+      kind: "cold",
+      day: which,
+      value: `${fmtTemp(picked.min)}${deg}`,
+      label: zh ? "最低气温" : "Low",
+      text: zh
+        ? `${when}最低 ${fmtTemp(picked.min)}${deg}，注意保暖防冻。`
+        : `Lows near ${fmtTemp(picked.min)}${deg} ${when} — bundle up.`,
+    };
+
+  /* ── 5. Fog ── */
+  const foggy = dayHours.find((h) => h.visibility > 0 && h.visibility < 1000);
+  if (foggy)
+    return {
+      kind: "fog",
+      day: which,
+      value: "<1 km",
+      label: zh ? "能见度" : "Visibility",
+      text: zh
+        ? `${when}能见度不足 1 公里，出行注意安全。`
+        : `Visibility below 1 km ${when}. Drive with care.`,
+    };
+
+  return null;
 }

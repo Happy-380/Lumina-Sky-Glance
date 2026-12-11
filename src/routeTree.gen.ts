@@ -15,6 +15,8 @@ import { Route as McpRouteImport } from './routes/mcp'
 import { Route as UnitsRouteImport } from './routes/units'
 import { Route as Char91DotmcpChar93ListToolsRouteImport } from './routes/[.mcp]/list-tools'
 import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } from './routes/[.well-known]/oauth-protected-resource'
+import { Route as ApiAlertsRouteImport } from './routes/api/alerts'
+import { Route as ApiCnWeatherRouteImport } from './routes/api/cn-weather'
 import { Route as Char91DotmcpChar93InvokeToolToolRouteImport } from './routes/[.mcp]/invoke-tool/$tool'
 
 const IndexRoute = IndexRouteImport.update({
@@ -49,6 +51,16 @@ const Char91DotwellKnownChar93OauthProtectedResourceRoute =
     path: '/.well-known/oauth-protected-resource',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiAlertsRoute = ApiAlertsRouteImport.update({
+  id: '/api/alerts',
+  path: '/api/alerts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCnWeatherRoute = ApiCnWeatherRouteImport.update({
+  id: '/api/cn-weather',
+  path: '/api/cn-weather',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const Char91DotmcpChar93InvokeToolToolRoute =
   Char91DotmcpChar93InvokeToolToolRouteImport.update({
     id: '/.mcp/invoke-tool/$tool',
@@ -63,6 +75,8 @@ export interface FileRoutesByFullPath {
   '/units': typeof UnitsRoute
   '/.mcp/list-tools': typeof Char91DotmcpChar93ListToolsRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
+  '/api/alerts': typeof ApiAlertsRoute
+  '/api/cn-weather': typeof ApiCnWeatherRoute
   '/.mcp/invoke-tool/$tool': typeof Char91DotmcpChar93InvokeToolToolRoute
 }
 export interface FileRoutesByTo {
@@ -72,6 +86,8 @@ export interface FileRoutesByTo {
   '/units': typeof UnitsRoute
   '/.mcp/list-tools': typeof Char91DotmcpChar93ListToolsRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
+  '/api/alerts': typeof ApiAlertsRoute
+  '/api/cn-weather': typeof ApiCnWeatherRoute
   '/.mcp/invoke-tool/$tool': typeof Char91DotmcpChar93InvokeToolToolRoute
 }
 export interface FileRoutesById {
@@ -82,6 +98,8 @@ export interface FileRoutesById {
   '/units': typeof UnitsRoute
   '/.mcp/list-tools': typeof Char91DotmcpChar93ListToolsRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
+  '/api/alerts': typeof ApiAlertsRoute
+  '/api/cn-weather': typeof ApiCnWeatherRoute
   '/.mcp/invoke-tool/$tool': typeof Char91DotmcpChar93InvokeToolToolRoute
 }
 export interface FileRouteTypes {
@@ -93,6 +111,8 @@ export interface FileRouteTypes {
     | '/units'
     | '/.mcp/list-tools'
     | '/.well-known/oauth-protected-resource'
+    | '/api/alerts'
+    | '/api/cn-weather'
     | '/.mcp/invoke-tool/$tool'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -102,6 +122,8 @@ export interface FileRouteTypes {
     | '/units'
     | '/.mcp/list-tools'
     | '/.well-known/oauth-protected-resource'
+    | '/api/alerts'
+    | '/api/cn-weather'
     | '/.mcp/invoke-tool/$tool'
   id:
     | '__root__'
@@ -111,6 +133,8 @@ export interface FileRouteTypes {
     | '/units'
     | '/.mcp/list-tools'
     | '/.well-known/oauth-protected-resource'
+    | '/api/alerts'
+    | '/api/cn-weather'
     | '/.mcp/invoke-tool/$tool'
   fileRoutesById: FileRoutesById
 }
@@ -121,6 +145,8 @@ export interface RootRouteChildren {
   UnitsRoute: typeof UnitsRoute
   Char91DotmcpChar93ListToolsRoute: typeof Char91DotmcpChar93ListToolsRoute
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
+  ApiAlertsRoute: typeof ApiAlertsRoute
+  ApiCnWeatherRoute: typeof ApiCnWeatherRoute
   Char91DotmcpChar93InvokeToolToolRoute: typeof Char91DotmcpChar93InvokeToolToolRoute
 }
 
@@ -168,6 +194,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/alerts': {
+      id: '/api/alerts'
+      path: '/api/alerts'
+      fullPath: '/api/alerts'
+      preLoaderRoute: typeof ApiAlertsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/cn-weather': {
+      id: '/api/cn-weather'
+      path: '/api/cn-weather'
+      fullPath: '/api/cn-weather'
+      preLoaderRoute: typeof ApiCnWeatherRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/.mcp/invoke-tool/$tool': {
       id: '/.mcp/invoke-tool/$tool'
       path: '/.mcp/invoke-tool/$tool'
@@ -186,6 +226,8 @@ const rootRouteChildren: RootRouteChildren = {
   Char91DotmcpChar93ListToolsRoute: Char91DotmcpChar93ListToolsRoute,
   Char91DotwellKnownChar93OauthProtectedResourceRoute:
     Char91DotwellKnownChar93OauthProtectedResourceRoute,
+  ApiAlertsRoute: ApiAlertsRoute,
+  ApiCnWeatherRoute: ApiCnWeatherRoute,
   Char91DotmcpChar93InvokeToolToolRoute: Char91DotmcpChar93InvokeToolToolRoute,
 }
 export const routeTree = rootRouteImport

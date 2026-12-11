@@ -1,11 +1,33 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, Link } from "@tanstack/react-router";
-import { Search, Loader2, Trash2, MoreHorizontal, Check, Pencil, ChevronLeft, X } from "lucide-react";
-import { geocode, getCurrent, weatherImage, type GeoCity } from "@/lib/weather";
 import {
-  useLocations, useUnits, setUnitsPref, addLocation, removeLocation,
-  setActiveId, makeId, type SavedLocation,
+  Search,
+  Loader2,
+  Trash2,
+  MoreHorizontal,
+  Check,
+  Pencil,
+  ChevronLeft,
+  X,
+} from "lucide-react";
+import { geocode, type GeoCity } from "@/lib/weather";
+import { getOpenMeteo, weatherImageForWmo } from "@/lib/openmeteo";
+import { nearestHour } from "@/lib/now";
+import {
+  useLocations,
+  useUnits,
+  useUnitSettings,
+  useFontPref,
+  setFontPref,
+  setUnitsPref,
+  resolveTemperatureUnit,
+  type UnitSettings,
+  addLocation,
+  removeLocation,
+  setActiveId,
+  makeId,
+  type SavedLocation,
 } from "@/lib/locations-store";
 import { detectLang, makeT, formatTimeL } from "@/lib/i18n";
 import { UnitSettingsSheet } from "@/components/UnitSettings";
@@ -25,15 +47,33 @@ export function CityListPanel({
 
   const locations = useLocations();
   const units = useUnits();
+  const unitSettings = useUnitSettings();
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [unitsOpen, setUnitsOpen] = useState(false);
+  const fontPref = useFontPref();
+
+  /* Typing used to fire one request per keystroke; a slow answer from the
+     geocoder then queued up and the panel sat on "searching…". Now the input is
+     debounced, the request has a deadline (see lib/weather.ts), and a failure
+     is reported instead of spinning. */
+  const [debounced, setDebounced] = useState(query);
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(query), 300);
+    return () => clearTimeout(t);
+  }, [query]);
 
   const search = useQuery({
-    queryKey: ["geocode", query],
-    queryFn: () => geocode(query),
-    enabled: query.trim().length >= 2,
+    queryKey: ["geocode", debounced],
+    queryFn: ({ signal }) => geocode(debounced, signal),
+    enabled: debounced.trim().length >= 2,
+    // An aborted request is our own deadline firing; retrying it just extends
+    // the wait. Only genuine failures get a second attempt.
+    retry: (count, error) => count < 1 && (error as Error)?.name !== "AbortError",
+    retryDelay: 600,
+    staleTime: 5 * 60 * 1000,
+    placeholderData: (previous) => previous,
   });
 
   function goHome() {
@@ -44,7 +84,11 @@ export function CityListPanel({
   function pick(c: GeoCity) {
     const loc: SavedLocation = {
       id: makeId(c.lat, c.lon),
-      name: c.name, country: c.country, state: c.state, lat: c.lat, lon: c.lon,
+      name: c.name,
+      country: c.country,
+      state: c.state,
+      lat: c.lat,
+      lon: c.lon,
     };
     addLocation(loc);
     setActiveId(loc.id);
@@ -53,7 +97,13 @@ export function CityListPanel({
   }
 
   return (
-    <div className={embedded ? "flex min-w-0 flex-col" : "mx-auto flex min-h-screen w-full max-w-2xl min-w-0 flex-col px-4 pb-10 pt-4 md:px-6"}>
+    <div
+      className={
+        embedded
+          ? "flex min-w-0 flex-col"
+          : "mx-auto flex min-h-screen w-full max-w-2xl min-w-0 flex-col px-4 pb-10 pt-4 md:px-6"
+      }
+    >
       <header className="mb-4 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3">
         {embedded ? (
           <button
@@ -84,27 +134,68 @@ export function CityListPanel({
             <MoreHorizontal className="h-4 w-4" />
           </button>
           {menuOpen && (
-            <div className="menu-pop absolute right-0 top-full z-40 mt-2 w-52 overflow-hidden rounded-2xl border border-white/15 bg-black/60 text-sm backdrop-blur-2xl shadow-2xl">
+            <div className="menu-pop absolute right-0 top-full z-40 mt-2 w-52 overflow-hidden rounded-2xl border border-white/15 bg-[rgba(12,18,28,0.92)] text-sm backdrop-blur-2xl shadow-2xl">
               <button
-                onClick={() => { setEditing((v) => !v); setMenuOpen(false); }}
+                onClick={() => {
+                  setEditing((v) => !v);
+                  setMenuOpen(false);
+                }}
                 className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/10"
               >
                 <Pencil className="h-4 w-4" />
                 {editing ? T.t("done") : T.t("editList")}
               </button>
               <div className="h-px bg-white/10" />
-              <MenuRow label={T.t("celsius")} mark="°C" checked={units === "metric"}
-                onClick={() => { setUnitsPref("metric"); setMenuOpen(false); }} />
-              <MenuRow label={T.t("fahrenheit")} mark="°F" checked={units === "imperial"}
-                onClick={() => { setUnitsPref("imperial"); setMenuOpen(false); }} />
+              <MenuRow
+                label={T.t("celsius")}
+                mark="°C"
+                checked={units === "metric"}
+                onClick={() => {
+                  setUnitsPref("metric");
+                  setMenuOpen(false);
+                }}
+              />
+              <MenuRow
+                label={T.t("fahrenheit")}
+                mark="°F"
+                checked={units === "imperial"}
+                onClick={() => {
+                  setUnitsPref("imperial");
+                  setMenuOpen(false);
+                }}
+              />
               <div className="h-px bg-white/10" />
               <button
-                onClick={() => { setMenuOpen(false); setUnitsOpen(true); }}
+                onClick={() => {
+                  setMenuOpen(false);
+                  setUnitsOpen(true);
+                }}
                 className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/10"
               >
                 <span className="flex w-4 justify-center text-xs text-white/80">U</span>
                 <span>{T.t("units")}</span>
               </button>
+              {/* Typeface: same two choices as the dashboard menu, same stored
+                  preference — this page reads it through the same hook. */}
+              <div className="h-px bg-white/10" />
+              <MenuRow
+                label={T.t("fontDefault")}
+                mark="Aa"
+                checked={fontPref === "default"}
+                onClick={() => {
+                  setFontPref("default");
+                  setMenuOpen(false);
+                }}
+              />
+              <MenuRow
+                label={T.t("fontHandwriting")}
+                mark="Aa"
+                checked={fontPref === "handwriting"}
+                onClick={() => {
+                  setFontPref("handwriting");
+                  setMenuOpen(false);
+                }}
+              />
             </div>
           )}
         </div>
@@ -119,14 +210,19 @@ export function CityListPanel({
           placeholder={T.t("searchPlaceholder")}
           className="w-full rounded-full border border-white/15 bg-white/10 py-3 pl-11 pr-4 text-sm text-white placeholder:text-white/60 backdrop-blur-xl outline-none focus:border-white/30"
         />
+        {/* Solid panel, not a 10 %-white card: this floats over the city cards,
+            and transparency there makes both texts collide. */}
         {query.trim().length >= 2 && (
-          <div className="sky-card absolute left-0 right-0 top-full z-30 mt-2 overflow-hidden">
-            {search.isFetching && (
+          <div className="absolute left-0 right-0 top-full z-40 mt-2 overflow-hidden rounded-2xl border border-white/15 bg-[rgba(12,18,28,0.92)] shadow-2xl backdrop-blur-2xl">
+            {search.isFetching && !search.data?.length && (
               <div className="flex items-center gap-2 px-4 py-3 text-sm text-white/70">
                 <Loader2 className="h-4 w-4 animate-spin" /> {T.t("searching")}
               </div>
             )}
-            {!search.isFetching && !search.data?.length && (
+            {search.isError && !search.isFetching && (
+              <div className="px-4 py-3 text-sm text-white/70">{T.t("searchFailed")}</div>
+            )}
+            {!search.isFetching && !search.isError && search.data && !search.data.length && (
               <div className="px-4 py-3 text-sm text-white/60">{T.t("noResults")}</div>
             )}
             {search.data?.map((c, i) => (
@@ -137,7 +233,10 @@ export function CityListPanel({
               >
                 <span>
                   <span className="font-medium">{c.name}</span>
-                  <span className="ml-2 text-white/60">{c.state ? `${c.state}, ` : ""}{c.country}</span>
+                  <span className="ml-2 text-white/60">
+                    {c.state ? `${c.state}, ` : ""}
+                    {c.country}
+                  </span>
                 </span>
                 <span className="text-xs text-white/60">{T.t("add")}</span>
               </button>
@@ -146,23 +245,31 @@ export function CityListPanel({
         )}
       </div>
 
-      <div className={`flex flex-col gap-3 ${embedded ? "scrollbar-none min-h-0 flex-1 overflow-y-auto pr-0.5" : ""}`}>
+      {/* While the result list is open it owns the space under the field; the
+          saved cities come back the moment the query is cleared. */}
+      <div
+        className={`flex flex-col gap-3 ${embedded ? "scrollbar-none min-h-0 flex-1 overflow-y-auto pr-0.5" : ""} ${
+          query.trim().length >= 2 ? "hidden" : ""
+        }`}
+      >
         {locations.length === 0 && (
-          <p className="sky-card p-4 text-sm text-white/70">
-            {T.t("noSaved")}
-          </p>
+          <p className="sky-card p-4 text-sm text-white/70">{T.t("noSaved")}</p>
         )}
         {locations.map((loc, i) => (
           <CityCard
             key={loc.id}
             loc={loc}
             units={units}
-            owmLang={owmLang}
+            unitSettings={unitSettings}
+            lang={lang}
             editing={editing}
             compact={embedded}
-            isMyLocation={i === 0}
+            isMyLocation={!!loc.isCurrent}
             T={T}
-            onOpen={() => { setActiveId(loc.id); goHome(); }}
+            onOpen={() => {
+              setActiveId(loc.id);
+              goHome();
+            }}
             onRemove={() => removeLocation(loc.id)}
           />
         ))}
@@ -174,6 +281,9 @@ export function CityListPanel({
 }
 
 export function CityList() {
+  /* Mounting this hook is what re-applies the stored font on this page — the
+     choice is global, the sync is per-page. */
+  useFontPref();
   return (
     <div
       className="page-enter min-h-screen w-full overflow-x-hidden text-white"
@@ -184,11 +294,22 @@ export function CityList() {
   );
 }
 
-function MenuRow({ label, mark, checked, onClick }: {
-  label: string; mark: string; checked: boolean; onClick: () => void;
+function MenuRow({
+  label,
+  mark,
+  checked,
+  onClick,
+}: {
+  label: string;
+  mark: string;
+  checked: boolean;
+  onClick: () => void;
 }) {
   return (
-    <button onClick={onClick} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/10">
+    <button
+      onClick={onClick}
+      className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/10"
+    >
       <span className="w-4">{checked && <Check className="h-4 w-4" />}</span>
       <span className="w-6 text-white/80">{mark}</span>
       <span>{label}</span>
@@ -196,10 +317,22 @@ function MenuRow({ label, mark, checked, onClick }: {
   );
 }
 
-function CityCard({ loc, units, owmLang, editing, compact, isMyLocation, T, onOpen, onRemove }: {
+function CityCard({
+  loc,
+  units,
+  unitSettings,
+  lang,
+  editing,
+  compact,
+  isMyLocation,
+  T,
+  onOpen,
+  onRemove,
+}: {
   loc: SavedLocation;
   units: "metric" | "imperial";
-  owmLang: string;
+  unitSettings: UnitSettings;
+  lang: "zh" | "en";
   editing: boolean;
   compact?: boolean;
   isMyLocation?: boolean;
@@ -207,12 +340,25 @@ function CityCard({ loc, units, owmLang, editing, compact, isMyLocation, T, onOp
   onOpen: () => void;
   onRemove: () => void;
 }) {
+  /* OpenWeather's "current" endpoint reports `temp_min`/`temp_max` as, very
+     often, the current reading itself — which is why rows used to read
+     "最高 -2° 最低 -2°". Open-Meteo's daily range is a real series, and it is the
+     same source the dashboard's 10-day list draws from, so the two now agree. */
   const q = useQuery({
-    queryKey: ["current", loc.lat, loc.lon, units, owmLang],
-    queryFn: () => getCurrent(loc.lat, loc.lon, units, owmLang),
+    queryKey: ["city-summary", loc.lat, loc.lon, lang],
+    // Always metric: the row below converts to the user's unit exactly once.
+    queryFn: () => getOpenMeteo(loc.lat, loc.lon, "metric", lang),
     refetchOnWindowFocus: false,
+    staleTime: 5 * 60 * 1000,
   });
-  const d = q.data;
+  const now = Math.floor(Date.now() / 1000);
+  const om = q.data;
+  const hour = om ? nearestHour(om.hourly, now) : null;
+  const today = om?.daily[0];
+
+  const tempUnit = resolveTemperatureUnit(unitSettings, units);
+  const showTemp = (celsius: number) =>
+    tempUnit === "f" ? Math.round((celsius * 9) / 5 + 32) : Math.round(celsius);
   return (
     <div className="flex items-center gap-2">
       {editing && (
@@ -232,29 +378,31 @@ function CityCard({ loc, units, owmLang, editing, compact, isMyLocation, T, onOp
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className={`truncate font-semibold ${compact ? "text-lg" : "text-xl"}`}>{loc.name}</div>
+            <div className={`truncate font-semibold ${compact ? "text-lg" : "text-xl"}`}>
+              {loc.name}
+            </div>
             <div className="truncate text-xs text-white/70">
-              {isMyLocation ? T.t("myLocation") : d ? formatTimeL(d.dt, d.timezone) : "—"}
+              {isMyLocation ? T.t("myLocation") : om ? formatTimeL(now, om.utcOffset) : "—"}
             </div>
           </div>
           <div className="flex items-center gap-1">
-            {d && (
+            {hour && (
               <img
-                src={weatherImage(d.weather[0].id, d.weather[0].icon)}
+                src={weatherImageForWmo(hour.code, !hour.isDay)}
                 alt=""
                 className={`${compact ? "h-7 w-7" : "h-8 w-8"} object-contain drop-shadow-[0_1px_1px_rgba(0,0,0,0.15)]`}
               />
             )}
-            <span className={`font-light ${compact ? "text-3xl" : "text-4xl"}`}>{d ? Math.round(d.main.temp) : "—"}°</span>
+            <span className={`font-light ${compact ? "text-3xl" : "text-4xl"}`}>
+              {hour ? showTemp(hour.temp) : "—"}°
+            </span>
           </div>
         </div>
         <div className="mt-3 flex items-end justify-between gap-3 text-sm">
-          <span className="truncate capitalize text-white/85">
-            {d?.weather[0].description ?? ""}
-          </span>
-          {d && (
-            <span className="shrink-0 text-white/85">
-              {T.t("high")} {Math.round(d.main.temp_max)}° {T.t("low")} {Math.round(d.main.temp_min)}°
+          <span className="truncate capitalize text-white/85">{hour?.description ?? ""}</span>
+          {today && (
+            <span className="shrink-0 whitespace-nowrap text-white/85">
+              {T.t("high")} {showTemp(today.max)}° {T.t("low")} {showTemp(today.min)}°
             </span>
           )}
         </div>

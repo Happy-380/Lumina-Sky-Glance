@@ -2,7 +2,173 @@
 @source "../src";
 @import "tw-animate-css";
 
+/* ---------------------------------------------------------------------------
+   Type
+
+   PingFang SC is Apple's native Chinese face and already ships with every
+   macOS / iOS device. Rather than bundling it (which is neither legal nor
+   practical at >200 MB), we let Apple devices render it natively and fall
+   back to Microsoft YaHei on Windows. The stack below means:
+
+     Apple devices    → PingFang SC       (regular, no network hit)
+     Windows          → Microsoft YaHei   (regular, no network hit)
+     Android / Linux  → Noto Sans SC or   (regular, no network hit)
+                        Source Han Sans
+
+   Because no custom @font-face is needed, first paint is always instant
+   and the text is hinted by the OS, which keeps weight and spacing perfect.
+   --------------------------------------------------------------------------- */
+@theme {
+  --font-sans:
+    "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", "Noto Sans SC", "Source Han Sans SC",
+    system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
 @custom-variant dark (&:is(.dark *));
+
+/* ---------------------------------------------------------------------------
+   Handwriting font
+
+   The YaoRuan BiShouXieTi is an opt-in alternative; when active the root gets
+   `data-font="handwriting"` and every text node switches to it.
+   --------------------------------------------------------------------------- */
+@font-face {
+  font-family: "Lumina Hand";
+  src: url("./assets/fonts/Lumina-Hand-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+html[data-font="handwriting"] {
+  --font-sans: "Lumina Hand", system-ui, sans-serif;
+
+  /* The handwriting face draws much thinner strokes than the UI face, so the
+     same point size reads noticeably smaller. Everything type-related is
+     multiplied by this one factor — the default mode keeps 1, so nothing about
+     it changes. */
+  --font-scale: 1.4;
+  letter-spacing: 0.01em;
+}
+
+/* Scale the fixed-size utilities the components actually use. Done as explicit
+   overrides rather than a global transform so layout boxes, gaps and the fixed
+   row heights stay exactly where they were. */
+html[data-font="handwriting"] :where(.text-\[10px\]) {
+  font-size: calc(10px * var(--font-scale));
+}
+html[data-font="handwriting"] :where(.text-\[11px\]) {
+  font-size: calc(11px * var(--font-scale));
+}
+html[data-font="handwriting"] :where(.text-\[12px\]) {
+  font-size: calc(12px * var(--font-scale));
+}
+html[data-font="handwriting"] :where(.text-\[13px\]) {
+  font-size: calc(13px * var(--font-scale));
+}
+html[data-font="handwriting"] :where(.text-\[14px\]) {
+  font-size: calc(14px * var(--font-scale));
+}
+html[data-font="handwriting"] :where(.text-\[15px\]) {
+  font-size: calc(15px * var(--font-scale));
+}
+html[data-font="handwriting"] :where(.text-\[17px\]) {
+  font-size: calc(17px * var(--font-scale));
+}
+html[data-font="handwriting"] :where(.text-\[28px\]) {
+  font-size: calc(28px * var(--font-scale));
+}
+html[data-font="handwriting"] :where(.text-\[32px\]) {
+  font-size: calc(32px * var(--font-scale));
+}
+html[data-font="handwriting"] :where(.text-xs) {
+  font-size: calc(0.75rem * var(--font-scale));
+}
+html[data-font="handwriting"] :where(.text-sm) {
+  font-size: calc(0.875rem * var(--font-scale));
+}
+html[data-font="handwriting"] :where(.text-base) {
+  font-size: calc(1rem * var(--font-scale));
+}
+html[data-font="handwriting"] :where(.text-lg) {
+  font-size: calc(1.125rem * var(--font-scale));
+}
+html[data-font="handwriting"] :where(.text-xl) {
+  font-size: calc(1.25rem * var(--font-scale));
+}
+html[data-font="handwriting"] :where(.text-2xl) {
+  font-size: calc(1.5rem * var(--font-scale));
+}
+html[data-font="handwriting"] :where(.text-3xl) {
+  font-size: calc(1.875rem * var(--font-scale));
+}
+
+@import "tailwindcss" source(none);
+@source "../src";
+@import "tw-animate-css";
+
+/* ---------------------------------------------------------------------------
+   Type
+
+   PingFang SC is Apple's native Chinese face and already ships with every
+   macOS / iOS device. Rather than bundling it (which is neither legal nor
+   practical at >200 MB), we let Apple devices render it natively and fall
+   back to Microsoft YaHei on Windows. The stack below means:
+
+     Apple devices    → PingFang SC       (regular, no network hit)
+     Windows          → Microsoft YaHei   (regular, no network hit)
+     Android / Linux  → Noto Sans SC or   (regular, no network hit)
+                        Source Han Sans
+
+   Because no custom @font-face is needed, first paint is always instant
+   and the text is hinted by the OS, which keeps weight and spacing perfect.
+   --------------------------------------------------------------------------- */
+@theme {
+  --font-sans:
+    "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", "Noto Sans SC", "Source Han Sans SC",
+    system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@custom-variant dark (&:is(.dark *));
+
+/* ---------------------------------------------------------------------------
+   Handwriting font
+
+   The band pinned to the 24-hour readout must grow with this face, and it has
+   to be set on .dash itself — that rule declares its own value, so inheriting
+   one from <html> would never apply.
+   --------------------------------------------------------------------------- */
+html[data-font="handwriting"] .dash {
+  --band-h: 10.2rem;
+}
+
+/* The 24-hour readout has to fit that same 163 px band while every glyph is
+   1.4× bigger, so its icon and gaps give back a few pixels. */
+html[data-font="handwriting"] .hour-icon {
+  height: 1.6rem;
+  width: 1.6rem;
+}
+html[data-font="handwriting"] .hour-col {
+  gap: 0.2rem;
+}
+html[data-font="handwriting"] .precip-ghost {
+  height: 1.75rem;
+}
+html[data-font="handwriting"] .wind-band {
+  height: 2.25rem;
+}
+
+/* ---------------------------------------------------------------------------
+   CJK rendering
+
+   Apple devices already subpixel-antialias Chinese text. On Windows and
+   Android the two lines below keep strokes from turning into fuzzy grey
+   halos, especially at small sizes (11–14 px).
+   --------------------------------------------------------------------------- */
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
 
 /*
  * Design system definition.
@@ -186,7 +352,14 @@
   height: 0.55rem;
   margin-inline: 0.4rem;
   border-radius: 999px;
-  background: linear-gradient(90deg, oklch(0.72 0.18 145), oklch(0.84 0.17 92), oklch(0.72 0.19 48), oklch(0.63 0.23 28), oklch(0.58 0.2 315));
+  background: linear-gradient(
+    90deg,
+    oklch(0.72 0.18 145),
+    oklch(0.84 0.17 92),
+    oklch(0.72 0.19 48),
+    oklch(0.63 0.23 28),
+    oklch(0.58 0.2 315)
+  );
 }
 
 .detail-aqi-scale span {
@@ -225,12 +398,15 @@
    cards - misaligned surfaces are the first thing the eye catches.
    --------------------------------------------------------------------------- */
 @layer components {
+  /* Content layer: a stable translucent fill, no backdrop blur. The layer
+     behind it is a fixed gradient, so blurring it changes almost nothing
+     visually while costing a full-surface GPU pass per card per frame — and
+     glass-everything is exactly what the material guidance warns against.
+     Blur stays on the functional layer (.sky-chip / .sky-bar / sheets). */
   .sky-card {
     border-radius: 1.375rem;
     border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(255, 255, 255, 0.1);
-    backdrop-filter: blur(24px) saturate(180%);
-    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    background: rgba(255, 255, 255, 0.13);
   }
 
   /* No `display` here - sizing/display stays with the caller so `hidden` and
@@ -276,6 +452,64 @@
     display: none;
     width: 0;
     height: 0;
+  }
+}
+
+/* Status band above the page: its height animates from 0, so the whole page
+   slides down when a message arrives and back up when it leaves. */
+.status-band {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 2.25rem;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  /* Opacity only: the band never changes layout, so nothing reflows. */
+  transition: opacity 0.2s var(--ease-out);
+}
+
+.status-band[data-visible="true"] {
+  opacity: 1;
+}
+
+/* The page slides down inside the space the band occupies. Transform + opacity
+   only, which the compositor can run without touching layout. */
+.page-shift {
+  transform: translate3d(0, 0, 0);
+  transition: transform 0.26s var(--ease-out);
+}
+
+.page-shift[data-band="true"] {
+  transform: translate3d(0, 2.25rem, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-band,
+  .page-shift {
+    transition-duration: 0.01ms;
+  }
+}
+
+/* The line itself drops in from above inside that space. */
+.status-line {
+  display: inline-block;
+  animation: status-in 0.28s var(--ease-out) both;
+}
+
+@keyframes status-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-line {
+    animation: none;
   }
 }
 
@@ -338,10 +572,10 @@
 /* ---- Apple-style animations ---- */
 /* Easing tokens. Extend these, don't fork new curves per component. */
 :root {
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);      /* strong ease-out for UI */
-  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);  /* on-screen A→B movement */
-  --ease-drawer: cubic-bezier(0.22, 1, 0.36, 1);   /* iOS bottom-sheet settle */
-  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);   /* spring overshoot for the sun dot */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1); /* strong ease-out for UI */
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1); /* on-screen A→B movement */
+  --ease-drawer: cubic-bezier(0.22, 1, 0.36, 1); /* iOS bottom-sheet settle */
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1); /* spring overshoot for the sun dot */
 }
 
 /* Backdrop: pure fade, snappy */
@@ -360,10 +594,18 @@
 .detail-rise {
   animation: rise-in 0.32s var(--ease-out) both;
 }
-.detail-rise-1 { animation-delay: 0.06s; }
-.detail-rise-2 { animation-delay: 0.12s; }
-.detail-rise-3 { animation-delay: 0.18s; }
-.detail-rise-4 { animation-delay: 0.24s; }
+.detail-rise-1 {
+  animation-delay: 0.06s;
+}
+.detail-rise-2 {
+  animation-delay: 0.12s;
+}
+.detail-rise-3 {
+  animation-delay: 0.18s;
+}
+.detail-rise-4 {
+  animation-delay: 0.24s;
+}
 
 /* The chart line arrives a beat later than the text but stays under 400ms. */
 .detail-chart-enter {
@@ -382,37 +624,77 @@
 .app-fade-up > * {
   animation: card-in 0.3s var(--ease-out) both;
 }
-.app-fade-up > *:nth-child(1) { animation-delay: 0ms; }
-.app-fade-up > *:nth-child(2) { animation-delay: 40ms; }
-.app-fade-up > *:nth-child(3) { animation-delay: 80ms; }
-.app-fade-up > *:nth-child(4) { animation-delay: 120ms; }
-.app-fade-up > *:nth-child(5) { animation-delay: 160ms; }
-.app-fade-up > *:nth-child(6) { animation-delay: 200ms; }
+.app-fade-up > *:nth-child(1) {
+  animation-delay: 0ms;
+}
+.app-fade-up > *:nth-child(2) {
+  animation-delay: 40ms;
+}
+.app-fade-up > *:nth-child(3) {
+  animation-delay: 80ms;
+}
+.app-fade-up > *:nth-child(4) {
+  animation-delay: 120ms;
+}
+.app-fade-up > *:nth-child(5) {
+  animation-delay: 160ms;
+}
+.app-fade-up > *:nth-child(6) {
+  animation-delay: 200ms;
+}
 
 @keyframes detail-fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes sheet-in {
-  0% { transform: translateY(105%); }
-  62% { transform: translateY(-1.4%); }
-  100% { transform: translateY(0); }
+  0% {
+    transform: translateY(105%);
+  }
+  62% {
+    transform: translateY(-1.4%);
+  }
+  100% {
+    transform: translateY(0);
+  }
 }
 
 @keyframes rise-in {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @keyframes pop-in {
-  from { opacity: 0; transform: scale(0.94); }
-  to { opacity: 1; transform: scale(1); }
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 @keyframes card-in {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 /* Route page entrance: the incoming page slides up into place from the
@@ -426,8 +708,14 @@
 }
 
 @keyframes page-in {
-  from { opacity: 0; transform: translateY(32px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(32px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 /* Dropdown / menu expand: grows from its trigger (top-right corner where the
@@ -438,8 +726,14 @@
 }
 
 @keyframes menu-in {
-  from { opacity: 0; transform: scale(0.94); }
-  to { opacity: 1; transform: scale(1); }
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -498,5 +792,218 @@
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Dashboard grid
+
+   The layout is declared once per breakpoint as `grid-template-areas`, and four
+   times per breakpoint for the highlight / alert variants, because the two
+   tiles that come and go change the shape of row a rather than just leaving a
+   hole in it. Every card is placed by a `grid-area` name it carries inline, so
+   the JSX never has to know which layout is active.
+
+     hl 天气重点   al 预警     hr 24h预报   dy 10天预报
+     wd 风         aq 空气质量  fs 体感      sr 日出/日落
+     mn 月相       mp 地图
+     av 历史平均   pc 降水      vs 能见度    hm 湿度
+     cl 云量       pr 气压
+
+   Phones stack in two columns (图5), portrait tablets run four (图3), and
+   landscape runs six (图1 / 图2).
+   --------------------------------------------------------------------------- */
+@layer components {
+  .dash {
+    --band-h: 9.25rem;
+    display: grid;
+    gap: 0.75rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+  }
+
+  .dash > * {
+    min-width: 0;
+  }
+
+  /* ── Phone ─────────────────────────────────────────────────────────────── */
+  .dash[data-layout="hl"] {
+    grid-template-rows: repeat(11, minmax(7.5rem, auto));
+    grid-template-areas:
+      "hl hl" "hr hr" "dy dy" "wd wd" "aq aq" "mn mn"
+      "mp mp" "fs sr" "av pc" "vs hm" "cl pr";
+  }
+  .dash[data-layout="hlal"] {
+    grid-template-rows: repeat(12, minmax(7.5rem, auto));
+    grid-template-areas:
+      "hl hl" "al al" "hr hr" "dy dy" "wd wd" "aq aq" "mn mn"
+      "mp mp" "fs sr" "av pc" "vs hm" "cl pr";
+  }
+  .dash[data-layout="nohl"] {
+    grid-template-rows: repeat(10, minmax(7.5rem, auto));
+    grid-template-areas:
+      "hr hr" "dy dy" "wd wd" "aq aq" "mn mn"
+      "mp mp" "fs sr" "av pc" "vs hm" "cl pr";
+  }
+  .dash[data-layout="nohlal"] {
+    grid-template-rows: repeat(11, minmax(7.5rem, auto));
+    grid-template-areas:
+      "al al" "hr hr" "dy dy" "wd wd" "aq aq" "mn mn"
+      "mp mp" "fs sr" "av pc" "vs hm" "cl pr";
+  }
+
+  /* ── Portrait / tablet (图3) ───────────────────────────────────────────── */
+  @media (min-width: 768px) {
+    .dash {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.875rem;
+    }
+
+    .dash[data-layout="hl"] {
+      grid-template-rows:
+        minmax(var(--band-h), auto) minmax(7.5rem, 1fr) minmax(7.5rem, 1fr) minmax(7.5rem, 1fr)
+        minmax(9rem, auto) minmax(9rem, auto) minmax(9rem, auto);
+      grid-template-areas:
+        "hl hl hr hr"
+        "dy dy fs sr"
+        "dy dy mp mp"
+        "dy dy mp mp"
+        "wd wd aq aq"
+        "vs hm cl pr"
+        "mn mn av pc";
+    }
+    .dash[data-layout="hlal"] {
+      grid-template-rows:
+        minmax(var(--band-h), auto) minmax(var(--band-h), auto) minmax(7.5rem, 1fr) minmax(
+          7.5rem,
+          1fr
+        )
+        minmax(7.5rem, 1fr)
+        minmax(9rem, auto) minmax(9rem, auto) minmax(9rem, auto);
+      grid-template-areas:
+        "hl hl al al"
+        "hr hr hr hr"
+        "dy dy fs sr"
+        "dy dy mp mp"
+        "dy dy mp mp"
+        "wd wd aq aq"
+        "vs hm cl pr"
+        "mn mn av pc";
+    }
+    .dash[data-layout="nohl"] {
+      grid-template-rows:
+        minmax(var(--band-h), auto) minmax(7.5rem, 1fr) minmax(7.5rem, 1fr) minmax(7.5rem, 1fr)
+        minmax(9rem, auto) minmax(9rem, auto) minmax(9rem, auto);
+      grid-template-areas:
+        "hr hr hr hr"
+        "dy dy fs sr"
+        "dy dy mp mp"
+        "dy dy mp mp"
+        "wd wd aq aq"
+        "vs hm cl pr"
+        "mn mn av pc";
+    }
+    .dash[data-layout="nohlal"] {
+      grid-template-rows:
+        minmax(var(--band-h), auto) minmax(7.5rem, 1fr) minmax(7.5rem, 1fr) minmax(7.5rem, 1fr)
+        minmax(9rem, auto) minmax(9rem, auto) minmax(9rem, auto);
+      grid-template-areas:
+        "al al hr hr"
+        "dy dy fs sr"
+        "dy dy mp mp"
+        "dy dy mp mp"
+        "wd wd aq aq"
+        "vs hm cl pr"
+        "mn mn av pc";
+    }
+  }
+
+  /* ── Landscape (图1 / 图2) ─────────────────────────────────────────────── */
+  @media (min-width: 1024px) {
+    .dash {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+
+    .dash[data-layout="hl"],
+    .dash[data-layout="hlal"] {
+      /* Row a is a fixed band: the notices and the 24-hour readout all have to
+         sit inside the height of that readout, not stretch the page for it.
+         Row b (wind / feels-like / sun) and row e (the six metric tiles) are one
+         height band; only the radar column may grow. */
+      grid-template-rows:
+        minmax(var(--band-h), auto) minmax(10rem, auto) minmax(9rem, 1fr) minmax(9rem, 1fr)
+        minmax(10rem, auto);
+    }
+    .dash[data-layout="hl"] {
+      grid-template-areas:
+        "hl hl hr hr hr hr"
+        "dy dy wd wd fs sr"
+        "dy dy aq aq mp mp"
+        "dy dy mn mn mp mp"
+        "av pc vs hm cl pr";
+    }
+    .dash[data-layout="hlal"] {
+      grid-template-areas:
+        "hl hl al al hr hr"
+        "dy dy wd wd fs sr"
+        "dy dy aq aq mp mp"
+        "dy dy mn mn mp mp"
+        "av pc vs hm cl pr";
+    }
+
+    /* Without a highlight, 空气质量 moves up into row a and the map takes the
+       full height of the right column. */
+    .dash[data-layout="nohl"],
+    .dash[data-layout="nohlal"] {
+      /* Row a is a fixed band: the notices and the 24-hour readout all have to
+         sit inside the height of that readout, not stretch the page for it.
+         Row b (wind / feels-like / sun) and row e (the six metric tiles) are one
+         height band; only the radar column may grow. */
+      grid-template-rows:
+        minmax(var(--band-h), auto) minmax(10rem, auto) minmax(9rem, 1fr) minmax(9rem, 1fr)
+        minmax(10rem, auto);
+    }
+    .dash[data-layout="nohl"] {
+      grid-template-areas:
+        "hr hr hr hr aq aq"
+        "dy dy wd wd mp mp"
+        "dy dy fs sr mp mp"
+        "dy dy mn mn mp mp"
+        "av pc vs hm cl pr";
+    }
+    .dash[data-layout="nohlal"] {
+      grid-template-areas:
+        "al al hr hr aq aq"
+        "dy dy wd wd mp mp"
+        "dy dy fs sr mp mp"
+        "dy dy mn mn mp mp"
+        "av pc vs hm cl pr";
+    }
+  }
+
+  /* Radar timeline scrubber — the native thumb is far too large for a
+     control that lives inside a map. */
+  .radar-range {
+    appearance: none;
+    -webkit-appearance: none;
+    background: rgba(255, 255, 255, 0.28);
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .radar-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 12px;
+    width: 12px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  }
+  .radar-range::-moz-range-thumb {
+    height: 12px;
+    width: 12px;
+    border: 0;
+    border-radius: 999px;
+    background: #fff;
   }
 }

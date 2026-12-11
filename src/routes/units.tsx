@@ -4,7 +4,7 @@ import { UnitSettingsSheet } from "@/components/UnitSettings";
 export const Route = createFileRoute("/units")({
   head: () => ({
     meta: [
-      { title: "单位设置 · Vertex Weather" },
+      { title: "单位设置 · Lumina Sky Glance" },
       {
         name: "description",
         content: "设置温度、风速、降水、气压和距离的显示单位。",

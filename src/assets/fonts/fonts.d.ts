@@ -1,2 +1,2 @@
 declare module "*.ttf";
-// helps typescript recognize ttf files
+declare module "*.woff2";

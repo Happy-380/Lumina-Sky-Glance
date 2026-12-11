@@ -7,18 +7,30 @@ export interface SavedLocation {
   state?: string;
   lat: number;
   lon: number;
+  /** True for the entry created by geolocation ("我的位置"). */
+  isCurrent?: boolean;
 }
 
 const KEY = "vertex-weather-locations";
 const ACTIVE_KEY = "vertex-weather-active";
 const UNITS_KEY = "vertex-weather-units";
+const FONT_KEY = "vertex-weather-font";
 const EVT = "locations-changed";
+
+export type FontPref = "default" | "handwriting";
 
 /* 首次使用（本地从未写入过城市列表）时预置的默认城市。一旦用户增删，
    就写入真实存储并覆盖默认值。 */
 const DEFAULT_LOCATIONS: SavedLocation[] = [
   { id: "39.904_116.407", name: "北京", country: "CN", lat: 39.9042, lon: 116.4074 },
-  { id: "40.713_-74.006", name: "New York", country: "US", state: "NY", lat: 40.7128, lon: -74.006 },
+  {
+    id: "40.713_-74.006",
+    name: "New York",
+    country: "US",
+    state: "NY",
+    lat: 40.7128,
+    lon: -74.006,
+  },
 ];
 
 function read(): SavedLocation[] {
@@ -46,6 +58,16 @@ export function useLocations() {
     return () => window.removeEventListener(EVT, h);
   }, []);
   return locs;
+}
+
+/**
+ * Set (or replace) the geolocated entry. Any previous one loses the flag, so
+ * the list can only ever have one 我的位置.
+ */
+export function upsertCurrentLocation(loc: SavedLocation) {
+  const rest = read().filter((l) => !l.isCurrent && l.id !== loc.id);
+  write([loc, ...rest]);
+  setActiveId(loc.id);
 }
 
 export function addLocation(loc: SavedLocation) {
@@ -98,13 +120,21 @@ export interface UnitSettings {
   distance: DistanceUnit;
 }
 
+/* Wind defaults to m/s, which is what 中国气象局 publishes and what the app's
+   own texts ("风速（米/秒）") assume. Beaufort stays selectable, it is just no
+   longer the out-of-the-box choice. */
 export const DEFAULT_UNITS: UnitSettings = {
   temperature: "system",
-  wind: "beaufort",
+  wind: "ms",
   precipitation: "mm",
   pressure: "hpa",
   distance: "km",
 };
+
+/* Settings written before this version carried the old wind default; migrate
+   them once so existing users see m/s too. */
+const UNIT_SETTINGS_VERSION = 2;
+const UNIT_SETTINGS_VERSION_KEY = "vertex-weather-unit-settings-version";
 
 const UNIT_SETTINGS_KEY = "vertex-weather-unit-settings";
 
@@ -112,7 +142,14 @@ export function getUnitSettings(): UnitSettings {
   try {
     const raw = localStorage.getItem(UNIT_SETTINGS_KEY);
     if (!raw) return DEFAULT_UNITS;
-    return { ...DEFAULT_UNITS, ...JSON.parse(raw) };
+    const stored = JSON.parse(raw) as Partial<UnitSettings>;
+    const version = Number(localStorage.getItem(UNIT_SETTINGS_VERSION_KEY) ?? 0);
+    if (version < UNIT_SETTINGS_VERSION && stored.wind === "beaufort") {
+      stored.wind = "ms";
+      localStorage.setItem(UNIT_SETTINGS_KEY, JSON.stringify(stored));
+    }
+    localStorage.setItem(UNIT_SETTINGS_VERSION_KEY, String(UNIT_SETTINGS_VERSION));
+    return { ...DEFAULT_UNITS, ...stored };
   } catch {
     return DEFAULT_UNITS;
   }
@@ -121,6 +158,42 @@ export function getUnitSettings(): UnitSettings {
 export function setUnitSettings(s: UnitSettings) {
   localStorage.setItem(UNIT_SETTINGS_KEY, JSON.stringify(s));
   window.dispatchEvent(new Event(EVT));
+}
+
+export function getFontPref(): FontPref {
+  try {
+    return (localStorage.getItem(FONT_KEY) as FontPref) ?? "default";
+  } catch {
+    return "default";
+  }
+}
+
+export function setFontPref(v: FontPref) {
+  localStorage.setItem(FONT_KEY, v);
+  window.dispatchEvent(new Event("font-changed"));
+}
+
+/* The choice lives on <html> so it reaches everything — cards, sheets, and the
+   overlays that are portaled to <body>. Same idiom as the `.dark` class. */
+function applyFontPref(v: FontPref) {
+  const root = document.documentElement;
+  if (v === "handwriting") root.dataset.font = "handwriting";
+  else delete root.dataset.font;
+}
+
+export function useFontPref(): FontPref {
+  const [f, setF] = useState<FontPref>("default");
+  useEffect(() => {
+    const sync = () => {
+      const v = getFontPref();
+      setF(v);
+      applyFontPref(v);
+    };
+    sync();
+    window.addEventListener("font-changed", sync);
+    return () => window.removeEventListener("font-changed", sync);
+  }, []);
+  return f;
 }
 
 export function useUnitSettings(): UnitSettings {
@@ -192,7 +265,7 @@ export function convertPrecip(mm: number, unit: PrecipUnit): { value: number; la
 
 export function formatPrecip(mm: number, unit: PrecipUnit): string {
   const { value, label } = convertPrecip(mm, unit);
-  return `${value.toFixed(value >= 10 ? 0 : 1)} ${label}`;
+  return `${Math.round(value)} ${label}`;
 }
 
 export function convertPressure(hpa: number, unit: PressureUnit): { value: number; label: string } {
@@ -225,7 +298,17 @@ export function convertDistance(km: number, unit: DistanceUnit): { value: number
 
 export function formatDistance(km: number, unit: DistanceUnit): string {
   const { value, label } = convertDistance(km, unit);
-  return `${value.toFixed(1)} ${label}`;
+  return `${Math.round(value)} ${label}`;
+}
+
+/**
+ * Convert a temperature *difference*, which is not the same sum as an absolute
+ * temperature: a 1 °C drop is 1.8 °F, not 33.8 °F. Every place that prints a
+ * delta (平均) has to use this — using the absolute formula is what made a
+ * "1° below normal" read as 30 °F.
+ */
+export function convertTempDelta(celsius: number, unit: "c" | "f"): number {
+  return unit === "f" ? celsius * 1.8 : celsius;
 }
 
 export function resolveTemperatureUnit(settings: UnitSettings, systemUnits: Units): "c" | "f" {

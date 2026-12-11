@@ -50,40 +50,104 @@ export interface AirPollution {
   }[];
 }
 
-async function j<T>(url: string): Promise<T> {
-  const r = await fetch(url);
+async function j<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const r = await fetch(url, { signal });
   if (!r.ok) throw new Error(`Request failed: ${r.status}`);
   return r.json() as Promise<T>;
 }
 
-export function geocode(query: string) {
-  return j<GeoCity[]>(
-    `${BASE}/geo/1.0/direct?q=${encodeURIComponent(query)}&limit=5&appid=${OWM_KEY}`,
+/* OpenWeather's geocoding host is slow and occasionally stalls for a minute or
+   more, and a fetch with no deadline leaves the UI on "searching…" forever.
+   Every search therefore gets a deadline, an aborted search aborts the request,
+   and Open-Meteo's keyless geocoder answers first whenever it can. */
+const SEARCH_TIMEOUT_MS = 12000;
+
+function withDeadline(signal?: AbortSignal) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), SEARCH_TIMEOUT_MS);
+  const onAbort = () => ctl.abort();
+  signal?.addEventListener("abort", onAbort, { once: true });
+  return {
+    signal: ctl.signal,
+    done: () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    },
+  };
+}
+
+/**
+ * Open-Meteo's geocoder: keyless, a fraction of the latency of OpenWeather's,
+ * and the same service the forecasts already come from — so the city you pick
+ * and the coordinates the forecast uses agree.
+ */
+async function geocodeOpenMeteo(query: string, signal: AbortSignal): Promise<GeoCity[]> {
+  const r = await fetch(
+    `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}` +
+      `&count=5&language=zh&format=json`,
+    { signal },
   );
+  if (!r.ok) throw new Error(`Open-Meteo geocoding ${r.status}`);
+  const d = (await r.json()) as {
+    results?: {
+      name: string;
+      latitude: number;
+      longitude: number;
+      country_code?: string;
+      admin1?: string;
+    }[];
+  };
+  return (d.results ?? []).map((c) => ({
+    name: c.name,
+    lat: c.latitude,
+    lon: c.longitude,
+    country: c.country_code ?? "",
+    state: c.admin1,
+  }));
+}
+
+export async function geocode(query: string, signal?: AbortSignal): Promise<GeoCity[]> {
+  const { signal: s, done } = withDeadline(signal);
+  try {
+    const fast = await geocodeOpenMeteo(query, s).catch(() => null);
+    if (fast && fast.length) return fast;
+    return await j<GeoCity[]>(
+      `${BASE}/geo/1.0/direct?q=${encodeURIComponent(query)}&limit=5&appid=${OWM_KEY}`,
+      s,
+    );
+  } finally {
+    done();
+  }
 }
 
 export function reverseGeocode(lat: number, lon: number) {
-  return j<GeoCity[]>(
-    `${BASE}/geo/1.0/reverse?lat=${lat}&lon=${lon}&limit=1&appid=${OWM_KEY}`,
-  );
+  return j<GeoCity[]>(`${BASE}/geo/1.0/reverse?lat=${lat}&lon=${lon}&limit=1&appid=${OWM_KEY}`);
 }
 
-export function getCurrent(lat: number, lon: number, units: "metric" | "imperial" = "metric", lang = "en") {
+export function getCurrent(
+  lat: number,
+  lon: number,
+  units: "metric" | "imperial" = "metric",
+  lang = "en",
+) {
   return j<CurrentWeather>(
     `${BASE}/data/2.5/weather?lat=${lat}&lon=${lon}&units=${units}&lang=${lang}&appid=${OWM_KEY}`,
   );
 }
 
-export function getForecast(lat: number, lon: number, units: "metric" | "imperial" = "metric", lang = "en") {
+export function getForecast(
+  lat: number,
+  lon: number,
+  units: "metric" | "imperial" = "metric",
+  lang = "en",
+) {
   return j<ForecastResponse>(
     `${BASE}/data/2.5/forecast?lat=${lat}&lon=${lon}&units=${units}&lang=${lang}&appid=${OWM_KEY}`,
   );
 }
 
 export function getAir(lat: number, lon: number) {
-  return j<AirPollution>(
-    `${BASE}/data/2.5/air_pollution?lat=${lat}&lon=${lon}&appid=${OWM_KEY}`,
-  );
+  return j<AirPollution>(`${BASE}/data/2.5/air_pollution?lat=${lat}&lon=${lon}&appid=${OWM_KEY}`);
 }
 
 /* ─── Local weather icons (bundled assets, not OWM remote URLs) ─── */
@@ -132,17 +196,28 @@ function assetForId(id: number, night = false): string {
   // Atmosphere 7xx
   if (id >= 700 && id < 800) {
     switch (id) {
-      case 701: return wMist;
-      case 711: return wHaze; // smoke → haze
-      case 721: return wHaze;
-      case 731: return wHaze; // sand/dust → haze
-      case 741: return wFog;
-      case 751: return wHaze;
-      case 761: return wHaze; // dust
-      case 762: return wHaze; // ash
-      case 771: return wWindy; // squalls
-      case 781: return wThunderstorm; // tornado
-      default: return wHaze;
+      case 701:
+        return wMist;
+      case 711:
+        return wHaze; // smoke → haze
+      case 721:
+        return wHaze;
+      case 731:
+        return wHaze; // sand/dust → haze
+      case 741:
+        return wFog;
+      case 751:
+        return wHaze;
+      case 761:
+        return wHaze; // dust
+      case 762:
+        return wHaze; // ash
+      case 771:
+        return wWindy; // squalls
+      case 781:
+        return wThunderstorm; // tornado
+      default:
+        return wHaze;
     }
   }
   // Clear 800
@@ -151,7 +226,7 @@ function assetForId(id: number, night = false): string {
   if (id === 801) return night ? wPartlyCloudyNight : wPartlyCloudy; // 11-25%
   if (id === 802) return night ? wPartlyCloudyNight : wPartlyCloudy; // scattered 25-50%
   if (id === 803) return wCloudy; // broken 51-84%
-  if (id === 804) return wCloud;   // overcast 85-100%
+  if (id === 804) return wCloud; // overcast 85-100%
   return DEFAULT_ICON;
 }
 
@@ -188,16 +263,26 @@ export function weatherImageFromIcon(icon: string): string {
   const night = isNightIcon(icon);
   const code = icon.slice(0, 2);
   switch (code) {
-    case "01": return night ? wClearNight : wClear;
-    case "02": return night ? wPartlyCloudyNight : wPartlyCloudy;
-    case "03": return night ? wPartlyCloudyNight : wPartlyCloudy;
-    case "04": return wCloud;
-    case "09": return wHeavyRain;
-    case "10": return night ? wDrizzleNight : wRain;
-    case "11": return wThunderstorm;
-    case "13": return wSnow;
-    case "50": return wMist;
-    default:   return DEFAULT_ICON;
+    case "01":
+      return night ? wClearNight : wClear;
+    case "02":
+      return night ? wPartlyCloudyNight : wPartlyCloudy;
+    case "03":
+      return night ? wPartlyCloudyNight : wPartlyCloudy;
+    case "04":
+      return wCloud;
+    case "09":
+      return wHeavyRain;
+    case "10":
+      return night ? wDrizzleNight : wRain;
+    case "11":
+      return wThunderstorm;
+    case "13":
+      return wSnow;
+    case "50":
+      return wMist;
+    default:
+      return DEFAULT_ICON;
   }
 }
 
@@ -210,7 +295,24 @@ export function aqiLabel(aqi: number) {
 }
 
 export function degToCompass(deg: number) {
-  const dirs = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+  const dirs = [
+    "N",
+    "NNE",
+    "NE",
+    "ENE",
+    "E",
+    "ESE",
+    "SE",
+    "SSE",
+    "S",
+    "SSW",
+    "SW",
+    "WSW",
+    "W",
+    "WNW",
+    "NW",
+    "NNW",
+  ];
   return dirs[Math.round(deg / 22.5) % 16];
 }
 

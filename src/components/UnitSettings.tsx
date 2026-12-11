@@ -2,10 +2,15 @@ import { useMemo, useState, useRef, useEffect, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import { X, ChevronDown, Check, CheckCircle2 } from "lucide-react";
 import {
-  useUnitSettings, setUnitSettings,
+  useUnitSettings,
+  setUnitSettings,
   DEFAULT_UNITS,
-  type UnitSettings, type TempUnit, type WindUnit,
-  type PrecipUnit, type PressureUnit, type DistanceUnit,
+  type UnitSettings,
+  type TempUnit,
+  type WindUnit,
+  type PrecipUnit,
+  type PressureUnit,
+  type DistanceUnit,
 } from "@/lib/locations-store";
 import { detectLang, makeT } from "@/lib/i18n";
 
@@ -65,7 +70,12 @@ function UnitDropdown<T extends string>({
     if (!open) return;
     const h = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
-      if (ref.current && !ref.current.contains(target) && menuRef.current && !menuRef.current.contains(target)) {
+      if (
+        ref.current &&
+        !ref.current.contains(target) &&
+        menuRef.current &&
+        !menuRef.current.contains(target)
+      ) {
         setOpen(false);
       }
     };
@@ -101,40 +111,46 @@ function UnitDropdown<T extends string>({
         <span className="text-detail-muted">{label}</span>
         <span className="flex items-center gap-1 text-detail-foreground">
           {displayLabel}
-          <ChevronDown className={`h-4 w-4 text-detail-muted transition-transform ${open ? "rotate-180" : ""}`} />
+          <ChevronDown
+            className={`h-4 w-4 text-detail-muted transition-transform ${open ? "rotate-180" : ""}`}
+          />
         </span>
       </button>
-      {open && createPortal(
-        <div
-          ref={menuRef}
-          style={{
-            position: "fixed",
-            top: pos.top,
-            left: pos.left,
-            width: pos.width,
-            zIndex: 9999,
-          }}
-          className="overflow-hidden rounded-2xl border border-detail-line bg-detail-menu py-1 shadow-2xl backdrop-blur-2xl"
-        >
-          {options.map((opt) => {
-            const isSelected = opt.value === value;
-            const optLabel = lang === "zh" ? opt.labelZh : opt.labelEn;
-            return (
-              <button
-                key={opt.value}
-                onClick={() => { onChange(opt.value); setOpen(false); }}
-                className={`flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm transition hover:bg-detail-control ${isSelected ? "text-detail-foreground" : "text-detail-muted"}`}
-              >
-                <span className="w-4">
-                  {isSelected && <Check className="h-4 w-4 text-detail-selected" />}
-                </span>
-                <span>{optLabel}</span>
-              </button>
-            );
-          })}
-        </div>,
-        document.body
-      )}
+      {open &&
+        createPortal(
+          <div
+            ref={menuRef}
+            style={{
+              position: "fixed",
+              top: pos.top,
+              left: pos.left,
+              width: pos.width,
+              zIndex: 9999,
+            }}
+            className="overflow-hidden rounded-2xl border border-detail-line bg-detail-menu py-1 shadow-2xl backdrop-blur-2xl"
+          >
+            {options.map((opt) => {
+              const isSelected = opt.value === value;
+              const optLabel = lang === "zh" ? opt.labelZh : opt.labelEn;
+              return (
+                <button
+                  key={opt.value}
+                  onClick={() => {
+                    onChange(opt.value);
+                    setOpen(false);
+                  }}
+                  className={`flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm transition hover:bg-detail-control ${isSelected ? "text-detail-foreground" : "text-detail-muted"}`}
+                >
+                  <span className="w-4">
+                    {isSelected && <Check className="h-4 w-4 text-detail-selected" />}
+                  </span>
+                  <span>{optLabel}</span>
+                </button>
+              );
+            })}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
@@ -242,7 +258,9 @@ export function UnitSettingsSheet({ onClose }: { onClose: () => void }) {
                     i < TEMP_OPTIONS.length - 1 ? "border-b border-detail-line" : ""
                   }`}
                 >
-                  <span className={isSelected ? "text-detail-foreground" : "text-detail-muted"}>{label}</span>
+                  <span className={isSelected ? "text-detail-foreground" : "text-detail-muted"}>
+                    {label}
+                  </span>
                   <span className="w-4">
                     {isSelected && <Check className="h-4 w-4 text-detail-selected" />}
                   </span>
@@ -299,7 +317,9 @@ export function UnitSettingsSheet({ onClose }: { onClose: () => void }) {
             }`}
           >
             <div className="flex items-center gap-2">
-              <p className="text-[15px] font-medium text-detail-foreground">{T.t("restoreDefaults")}</p>
+              <p className="text-[15px] font-medium text-detail-foreground">
+                {T.t("restoreDefaults")}
+              </p>
               {isDefault && (
                 <span className="rounded-full bg-detail-control px-2 py-0.5 text-xs text-detail-muted">
                   {lang === "zh" ? "已是默认" : "Default"}
