@@ -248,3 +248,24 @@ export function nextMoonrise(unix: number, lat: number, lon: number): number | n
   }
   return null;
 }
+
+/** Next time the Moon drops below the horizon, as unix seconds. */
+export function nextMoonset(unix: number, lat: number, lon: number): number | null {
+  const step = 600;
+  let prev = moonAltitude(unix, lat, lon);
+  for (let t = unix + step; t <= unix + 27 * 3600; t += step) {
+    const cur = moonAltitude(t, lat, lon);
+    if (prev >= HORIZON && cur < HORIZON) {
+      let a = t - step;
+      let b = t;
+      for (let i = 0; i < 24; i++) {
+        const m = (a + b) / 2;
+        if (moonAltitude(m, lat, lon) >= HORIZON) a = m;
+        else b = m;
+      }
+      return Math.round((a + b) / 2);
+    }
+    prev = cur;
+  }
+  return null;
+}

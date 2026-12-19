@@ -11,6 +11,8 @@ import {
   Navigation,
   Sun,
   Sunrise as SunriseIcon,
+  TrendingUp,
+  Moon,
   Wind as WindIcon,
   X,
 } from "lucide-react";
@@ -20,6 +22,11 @@ import { degToCompass, weatherImage, weatherImageFromIcon } from "@/lib/weather"
 import { weatherImageForWmo } from "@/lib/openmeteo";
 import { formatTimeL, formatHourL, type Lang } from "@/lib/i18n";
 import { categoryLabel } from "@/lib/aqi";
+import { temperatureStrokeColor } from "@/lib/temperature-color";
+import { sunDay, solarAltitude, localMidnight } from "@/lib/sun";
+import { AveragePanel } from "@/components/AveragePanel";
+import { Segmented } from "@/lib/segmented";
+import { MoonPanel } from "@/components/MoonPanel";
 import arrowUp from "@/assets/icons/arrow-0.png";
 import arrowDown from "@/assets/icons/arrow-180.png";
 import {
@@ -35,7 +42,17 @@ import {
 type T = ReturnType<typeof import("@/lib/i18n").makeT>;
 
 export type MetricKey =
-  "conditions" | "uv" | "wind" | "precip" | "humidity" | "visibility" | "pressure" | "sun" | "aqi";
+  | "conditions"
+  | "average"
+  | "uv"
+  | "wind"
+  | "precip"
+  | "humidity"
+  | "visibility"
+  | "pressure"
+  | "sun"
+  | "aqi"
+  | "moon";
 
 const HOUR = 3600;
 
@@ -131,48 +148,6 @@ function niceTicks(min: number, max: number): number[] {
 /* ── 温度曲线按值取色：参考用户给的月度气温条配色 ──
  * 低于参考范围 (< -10°C) 用更深蓝；高于参考范围 (> 40°C) 用更深红。
  * 中间按：深蓝 → 蓝 → 天蓝 → 青 → 薄荷绿 → 黄绿 → 黄 → 橙 → 红 → 深红 过渡 */
-const TEMP_RAMP: { t: number; c: string }[] = [
-  { t: -20, c: "#172554" }, // 极寒：深蓝(比参考表更低 → 更深)
-  { t: -10, c: "#1E3A8A" }, // 深 蓝
-  { t: -5, c: "#1D4ED8" },
-  { t: 0, c: "#2563EB" }, // 蓝
-  { t: 5, c: "#38BDF8" }, // 天蓝 (匹配 12月/1月 条)
-  { t: 10, c: "#2DD4BF" }, // 青 (匹配 3月 条)
-  { t: 15, c: "#6EE7B7" }, // 薄荷绿 (匹配 11月 条)
-  { t: 20, c: "#BEF264" }, // 黄绿
-  { t: 25, c: "#FACC15" }, // 金黄 (匹配 5月 条)
-  { t: 30, c: "#F97316" }, // 橙 (匹配 6月/9月 条)
-  { t: 35, c: "#EF4444" }, // 红 (匹配 7月/8月 条)
-  { t: 40, c: "#B91C1C" }, // 深红 (比参考表更高 → 更深)
-  { t: 50, c: "#7F1D1D" }, // 极热
-];
-
-export function temperatureStrokeColor(celsius: number): string {
-  const ramp = TEMP_RAMP;
-  if (celsius <= ramp[0].t) return ramp[0].c;
-  if (celsius >= ramp[ramp.length - 1].t) return ramp[ramp.length - 1].c;
-  for (let i = 0; i < ramp.length - 1; i++) {
-    const a = ramp[i];
-    const b = ramp[i + 1];
-    if (celsius >= a.t && celsius <= b.t) {
-      const f = (celsius - a.t) / (b.t - a.t);
-      // hex → rgb 线性插值
-      const ah = parseInt(a.c.slice(1), 16);
-      const bh = parseInt(b.c.slice(1), 16);
-      const ar = (ah >> 16) & 255,
-        ag = (ah >> 8) & 255,
-        ab = ah & 255;
-      const br = (bh >> 16) & 255,
-        bg = (bh >> 8) & 255,
-        bb = bh & 255;
-      const r = Math.round(ar + (br - ar) * f);
-      const g = Math.round(ag + (bg - ag) * f);
-      const bl = Math.round(ab + (bb - ab) * f);
-      return `rgb(${r}, ${g}, ${bl})`;
-    }
-  }
-  return ramp[ramp.length - 1].c;
-}
 
 /** 构建 SVG 垂直渐变 stops：把 ramp 中每个温度阈值映射到对应的 y 像素位置，
  *  并生成「明色 (给实线 future)」和「暗色 (给虚线 past)」两组 stops。*/
@@ -214,6 +189,8 @@ function Chart({
   tz,
   scrubShowWeather,
   valueToStrokeColor,
+  areaGradient,
+  dimPast,
 }: {
   points: { h: number; v: number }[];
   /** Second series drawn as a dashed curve on the same scale — the temperature
@@ -228,6 +205,10 @@ function Chart({
   header?: React.ReactNode;
   nowHour?: number;
   maxMin?: { high: string; low: string };
+  /** When set, the area fill is a vertical gradient by value (bottom→top). */
+  areaGradient?: { offset: string; color: string }[];
+  /** Shade the elapsed part of the day, leaving the forecast bright. */
+  dimPast?: boolean;
   /** 小时数据：scrub 时用来匹配图标和显示时刻 */
   dayHours?: OMHour[];
   /** 把「小时数」(0–23，chartHourLabel 内部会基于当天 0 点还原成"X时")格式化的函数 */
@@ -447,7 +428,7 @@ function Chart({
   };
 
   return (
-    <div className="min-w-0">
+    <div className="min-w-0 overflow-hidden rounded-2xl border border-[var(--detail-line)] bg-[var(--detail-surface)] px-2 py-2">
       {/* 第一行：顶部图标/数值条 — 左列内容 + 右列空占位，列宽和下面两行完全一致 */}
       {header && (
         <div className="flex">
@@ -482,12 +463,52 @@ function Chart({
           >
             <defs>
               <linearGradient id={`${gid}-f`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={color} stopOpacity="0.75" />
-                <stop offset="100%" stopColor={color} stopOpacity="0.35" />
+                {areaGradient ? (
+                  areaGradient.map((s2) => (
+                    <stop
+                      key={`f-${s2.offset}`}
+                      offset={s2.offset}
+                      stopColor={s2.color}
+                      stopOpacity="1"
+                    />
+                  ))
+                ) : (
+                  <>
+                    <stop offset="0%" stopColor={color} stopOpacity="0.75" />
+                    <stop offset="100%" stopColor={color} stopOpacity="0.35" />
+                  </>
+                )}
               </linearGradient>
+              {areaGradient && (
+                <linearGradient
+                  id={`${gid}-line-y`}
+                  gradientUnits="userSpaceOnUse"
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2={height}
+                >
+                  {areaGradient.map((s2) => (
+                    <stop key={`ly-${s2.offset}`} offset={s2.offset} stopColor={s2.color} />
+                  ))}
+                </linearGradient>
+              )}
               <linearGradient id={`${gid}-p`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={color} stopOpacity="0.4" />
-                <stop offset="100%" stopColor={color} stopOpacity="0.15" />
+                {areaGradient ? (
+                  areaGradient.map((s2) => (
+                    <stop
+                      key={s2.offset}
+                      offset={s2.offset}
+                      stopColor={s2.color}
+                      stopOpacity="0.85"
+                    />
+                  ))
+                ) : (
+                  <>
+                    <stop offset="0%" stopColor={color} stopOpacity="0.4" />
+                    <stop offset="100%" stopColor={color} stopOpacity="0.15" />
+                  </>
+                )}
               </linearGradient>
               {/* 按值取色的水平渐变 + 逐段独立着色 (仅当 valueToStrokeColor 提供时启用)：
                    颜色随 x 位置(时间)对应温度变化，而不是按 y 位置：
@@ -587,6 +608,15 @@ function Chart({
                       </linearGradient>
 
                       {/* 填充颜色 - 水平按温度取色 */}
+                      <linearGradient id={`${gid}-line-x`} x1="0" y1="0" x2="1" y2="0">
+                        {stopList.map((s2, i) => (
+                          <stop
+                            key={`lx-${i}`}
+                            offset={`${(s2.offset * 100).toFixed(2)}%`}
+                            stopColor={s2.color}
+                          />
+                        ))}
+                      </linearGradient>
                       <linearGradient id={`${gid}-vfill-future-x`} x1="0" y1="0" x2="1" y2="0">
                         {stopList.map((s, i) => (
                           <stop
@@ -700,6 +730,18 @@ function Chart({
                       )}
                     </>
                   ))}
+                {/* 已过去的部分压暗一层，让未来更亮（参考图的效果） */}
+                {dimPast && nowHour !== undefined && (
+                  <rect
+                    x="0"
+                    y="0"
+                    width={Math.max(x(nowHour), 0)}
+                    height={height}
+                    fill="#0b1220"
+                    opacity="0.32"
+                    pointerEvents="none"
+                  />
+                )}
                 {/* 描边：
                     - 有 valueToStrokeColor 时逐段独立渲染 (每段按段中点温度取色)，
                       实现从 冷蓝→暖黄→橙红 的水平渐变效果；
@@ -738,19 +780,19 @@ function Chart({
                         vectorEffect="non-scaling-stroke"
                       />
                     ))}
-                    {/* 未来 (实线) */}
-                    {staticBits.futureSegs.map((seg, idx) => (
+                    {/* 未来 (实线) — 用按小时采样的水平渐变描一条连续路径，
+                       颜色随数值平滑过渡，而不是逐段突变。 */}
+                    {staticBits.futureD && (
                       <path
-                        key={`fs-${idx}`}
-                        d={seg.d}
+                        d={staticBits.futureD}
                         fill="none"
-                        stroke={valueToStrokeColor(seg.midV)}
+                        stroke={`url(#${gid}-line-x)`}
                         strokeWidth="3"
                         strokeLinecap="round"
                         strokeLinejoin="round"
                         vectorEffect="non-scaling-stroke"
                       />
-                    ))}
+                    )}
                   </>
                 ) : (
                   <>
@@ -770,7 +812,7 @@ function Chart({
                       <path
                         d={staticBits.futureD}
                         fill="none"
-                        stroke={color}
+                        stroke={areaGradient ? `url(#${gid}-line-y)` : color}
                         strokeWidth="3"
                         strokeLinecap="round"
                         strokeLinejoin="round"
@@ -950,6 +992,8 @@ export function MetricDetail({
   cur,
   air,
   pressureTrend,
+  normals,
+  hourNormals,
 }: {
   metric: MetricKey;
   onClose: () => void;
@@ -964,6 +1008,14 @@ export function MetricDetail({
   units: "metric" | "imperial";
   unitSettings: UnitSettings;
   cur: CurrentWeather;
+  /** Climate normals for today's date (see lib/climate.ts). */
+  normals?: {
+    dayMin: number;
+    dayMax: number;
+    monthly: { min: number; max: number }[];
+    years: number;
+  };
+  hourNormals?: { mean: number[] };
   air?: { aqi: number; pm2_5: number; pm10: number; o3: number };
   /** Same figure the pressure tile shows — one trend, computed once. */
   pressureTrend?: number;
@@ -1029,6 +1081,7 @@ export function MetricDetail({
     : "";
 
   const metrics: { k: MetricKey; icon: React.ReactNode; label: string }[] = [
+    { k: "average", icon: <TrendingUp />, label: T.t("average") },
     { k: "conditions", icon: <Cloud />, label: T.t("conditions") },
     { k: "uv", icon: <Sun />, label: T.t("uvIndex") },
     { k: "wind", icon: <WindIcon />, label: T.t("wind") },
@@ -1037,6 +1090,7 @@ export function MetricDetail({
     { k: "visibility", icon: <Eye />, label: T.t("visibility") },
     { k: "pressure", icon: <Gauge />, label: T.t("pressure") },
     { k: "sun", icon: <SunriseIcon />, label: T.t("sunrise") },
+    { k: "moon", icon: <Moon />, label: T.t("moon") },
   ];
   const heading =
     key === "aqi"
@@ -1091,6 +1145,39 @@ export function MetricDetail({
             )}
           />
         </div>
+      );
+    }
+
+    if (key === "moon") {
+      return (
+        <MoonPanel
+          now={cur.dt}
+          tz={tz}
+          lat={cur.coord.lat}
+          lon={cur.coord.lon}
+          lang={lang}
+          copy={copy}
+          dateLabel={dateLabel}
+        />
+      );
+    }
+
+    if (key === "average") {
+      return (
+        <AveragePanel
+          normals={normals}
+          hourNormals={hourNormals}
+          hours={dayHours}
+          dayMax={Math.round(day?.max ?? cur.main.temp_max)}
+          cur={cur.dt}
+          tz={tz}
+          lang={lang}
+          dateLabel={dateLabel}
+          monthIdx={day ? new Date((day.dt + tz) * 1000).getUTCMonth() : 0}
+          toDisplayTemp={toDisplayTemp}
+          suffix={tempSuffix}
+          copy={copy}
+        />
       );
     }
 
@@ -1149,11 +1236,15 @@ export function MetricDetail({
             scrubShowWeather
             valueToStrokeColor={temperatureStrokeColor}
           />
-          <SegmentedControl
+          <Segmented
+            className="segmented--detail"
+            ariaLabel={T.t("actualTemp")}
+            items={[
+              { value: "actual", label: T.t("actualTemp") },
+              { value: "feels", label: T.t("apparentTemp") },
+            ]}
             value={tempTab}
             onChange={setTempTab}
-            left={T.t("actualTemp")}
-            right={T.t("apparentTemp")}
           />
           <p className="text-base text-detail-muted">
             {tempTab === "actual" ? T.t("actualTempDesc") : T.t("apparentTempDesc")}
@@ -1385,7 +1476,15 @@ export function MetricDetail({
           />
           <Chart
             points={points((hour) => hour.humidity)}
-            color="var(--weather-humidity)"
+            color="#c084fc"
+            dimPast
+            areaGradient={[
+              { offset: "0%", color: "#7c3aed" },
+              { offset: "28%", color: "#7c3aed" },
+              { offset: "45%", color: "#3b82f6" },
+              { offset: "66%", color: "#0ea5a4" },
+              { offset: "100%", color: "#16a34a" },
+            ]}
             min={0}
             max={100}
             format={(value) => `${Math.round(value)}%`}
@@ -1421,8 +1520,15 @@ export function MetricDetail({
     }
 
     if (key === "visibility") {
-      const values = dayHours.map((hour) => (hour.visibility || cur.visibility) / 1000);
-      const nowKm = dayIdx === 0 ? cur.visibility / 1000 : values[0];
+      const visOf = (hour: (typeof dayHours)[number]) => {
+        const v = hour.visibility || cur.visibility;
+        return (Number.isFinite(v) && v > 0 ? v : 10000) / 1000;
+      };
+      const values = dayHours.map(visOf);
+      const nowKm =
+        dayIdx === 0
+          ? (Number.isFinite(cur.visibility) && cur.visibility > 0 ? cur.visibility : 10000) / 1000
+          : values[0];
       const nowConverted = convertDistance(nowKm, unitSettings.distance);
       const minVal = convertDistance(Math.min(...values), unitSettings.distance);
       const maxVal = convertDistance(Math.max(...values), unitSettings.distance);
@@ -1459,7 +1565,7 @@ export function MetricDetail({
               <ValueRow
                 hours={dayHours}
                 value={(hour) =>
-                  `${convertDistance((hour.visibility || cur.visibility) / 1000, unitSettings.distance).value.toFixed(0)}`
+                  `${Math.round(convertDistance(visOf(hour), unitSettings.distance).value)}`
                 }
                 tz={tz}
               />
@@ -1600,7 +1706,14 @@ export function MetricDetail({
               />
             }
           />
-          <SunPath progress={progress} />
+          <SunPath
+            now={cur.dt}
+            tz={tz}
+            lat={cur.coord.lat}
+            lon={cur.coord.lon}
+            sunrise={sunrise}
+            sunset={sunset}
+          />
           <div className="divide-y divide-detail-line border-y border-detail-line">
             <DataRow label={T.t("firstLight")} value={formatTimeL(sunrise - 27 * 60, tz)} />
             <DataRow label={T.t("todaySunrise")} value={formatTimeL(sunrise, tz)} />
@@ -1640,6 +1753,7 @@ export function MetricDetail({
       <button
         type="button"
         className="detail-fade-enter absolute inset-0 bg-detail-overlay backdrop-blur-sm"
+        data-glass-ignore
         onClick={onClose}
         aria-label={T.t("close")}
       />
@@ -1657,6 +1771,7 @@ export function MetricDetail({
           <button
             type="button"
             onClick={onClose}
+            data-glass-ignore
             className="absolute left-4 grid h-10 w-10 place-items-center rounded-full bg-detail-control text-detail-foreground transition hover:bg-detail-control-hover"
             aria-label={T.t("close")}
           >
@@ -1665,7 +1780,7 @@ export function MetricDetail({
         </header>
 
         <div className="detail-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
-          {key !== "aqi" && (
+          {key !== "aqi" && key !== "average" && (
             <div className="detail-rise detail-rise-1 border-b border-detail-line px-4 pb-2 pt-3 sm:px-7">
               <div className="grid grid-cols-10 gap-1">
                 {days.slice(0, 10).map((item, index) => {
@@ -1676,6 +1791,7 @@ export function MetricDetail({
                       type="button"
                       key={item.dt}
                       onClick={() => setDayIdx(index)}
+                      data-glass-ignore
                       className="flex min-w-0 flex-col items-center gap-1 py-1"
                     >
                       <span className="truncate text-xs text-detail-muted">
@@ -1719,6 +1835,7 @@ function MetricSelector({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
+        data-glass-ignore
         className="flex h-9 items-center gap-1.5 rounded-full bg-detail-control pl-3 pr-2.5 text-sm transition hover:bg-detail-control-hover [&_svg]:h-4 [&_svg]:w-4"
         aria-expanded={open}
       >
@@ -1733,6 +1850,7 @@ function MetricSelector({
               <button
                 type="button"
                 key={item.k}
+                data-glass-ignore
                 onClick={() => {
                   onSelect(item.k);
                   setOpen(false);
@@ -1843,37 +1961,6 @@ function ValueRow({
   );
 }
 
-function SegmentedControl({
-  value,
-  onChange,
-  left,
-  right,
-}: {
-  value: "actual" | "feels";
-  onChange: (value: "actual" | "feels") => void;
-  left: string;
-  right: string;
-}) {
-  return (
-    <div className="grid grid-cols-2 rounded-full bg-detail-control p-1 text-sm sm:text-base">
-      <button
-        type="button"
-        onClick={() => onChange("actual")}
-        className={`rounded-full px-3 py-2.5 transition ${value === "actual" ? "bg-detail-selected-muted font-medium" : "text-detail-muted"}`}
-      >
-        {left}
-      </button>
-      <button
-        type="button"
-        onClick={() => onChange("feels")}
-        className={`rounded-full px-3 py-2.5 transition ${value === "feels" ? "bg-detail-selected-muted font-medium" : "text-detail-muted"}`}
-      >
-        {right}
-      </button>
-    </div>
-  );
-}
-
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section>
@@ -1954,18 +2041,153 @@ function Pollutant({ label, value }: { label: string; value: number }) {
   );
 }
 
-function SunPath({ progress }: { progress: number }) {
-  const x = 12 + progress * 296;
-  const y = 122 - Math.sin(progress * Math.PI) * 100;
+/**
+ * Full-day sun path with the horizon drawn across it.
+ *
+ * The sun sits on the curve at the selected moment: filled while it is above the
+ * horizon, a hollow ring while it is below. The daylight region is shaded so the
+ * arc reads as "up" without needing labels.
+ */
+function SunPath({
+  now,
+  tz,
+  lat,
+  lon,
+  sunrise,
+  sunset,
+}: {
+  now: number;
+  tz: number;
+  lat: number;
+  lon: number;
+  sunrise: number;
+  sunset: number;
+}) {
+  /* Same y axis as the sketch: solar altitude, horizon at 0°, sunrise/sunset
+     where the curve crosses it. Real samples, so the curve is smooth and the
+     sun's dot lands on it at the current minute. No axes — a light grid only,
+     inside the same bordered card the other detail charts use. */
+  const { samples, min, max } = useMemo(() => sunDay(now, tz, lat, lon, 6), [now, tz, lat, lon]);
+  const midnight = localMidnight(now, tz);
+
+  /* Real range, no clamping: the curve leaves the box through the bottom corners
+     instead of running flat along it. */
+  const LO = min - 3;
+  const HI = max + 5;
+  const W = 100;
+  const H = 160;
+  const yOf = (alt: number) => ((HI - alt) / (HI - LO)) * H;
+  const yHorizon = yOf(0);
+  const xOf = (minute: number) => (minute / (24 * 60)) * W;
+
+  const curve = samples
+    .map(
+      (s, i) => `${i === 0 ? "M" : "L"} ${xOf(s.minute).toFixed(2)} ${yOf(s.altitude).toFixed(2)}`,
+    )
+    .join(" ");
+
+  /* Daylight area: the part of the curve above the horizon, closed on it. */
+  const dayPts = samples.filter((s) => s.altitude >= 0);
+  const dayArea =
+    dayPts.length > 1
+      ? `M ${xOf(dayPts[0].minute).toFixed(2)} ${yHorizon.toFixed(2)} ` +
+        dayPts.map((s) => `L ${xOf(s.minute).toFixed(2)} ${yOf(s.altitude).toFixed(2)}`).join(" ") +
+        ` L ${xOf(dayPts[dayPts.length - 1].minute).toFixed(2)} ${yHorizon.toFixed(2)} Z`
+      : "";
+  const dayCurve =
+    dayPts.length > 1
+      ? dayPts
+          .map(
+            (s, i) =>
+              `${i === 0 ? "M" : "L"} ${xOf(s.minute).toFixed(2)} ${yOf(s.altitude).toFixed(2)}`,
+          )
+          .join(" ")
+      : "";
+
+  const nowX = Math.min(Math.max(((now - midnight) / 86400) * 100, 0), 100);
+  const nowAlt = solarAltitude(now, lat, lon);
+  const up = nowAlt > 0;
+
   return (
     <div className="detail-rise detail-rise-2">
-      <svg viewBox="0 0 320 140" className="block h-40 w-full overflow-visible">
-        <line x1="0" y1="122" x2="320" y2="122" className="detail-chart-line" />
-        <path d="M12 122 Q160 -78 308 122" fill="none" className="detail-sun-path" />
-        <circle cx={x} cy={y} r="7" className="detail-sun-dot" />
-      </svg>
+      <div className="relative h-44 w-full overflow-hidden rounded-2xl border border-[var(--detail-line)] bg-[var(--detail-surface)]">
+        <svg viewBox="0 0 100 160" preserveAspectRatio="none" className="h-full w-full" aria-hidden>
+          <defs>
+            <linearGradient id="sun-day-fill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="rgba(147,197,253,0.55)" />
+              <stop offset="60%" stopColor="rgba(147,197,253,0.22)" />
+              <stop offset="100%" stopColor="rgba(147,197,253,0.06)" />
+            </linearGradient>
+          </defs>
+
+          {/* Light grid, no axes (the sketch asks for exactly this). */}
+          {[0.25, 0.5, 0.75].map((f) => (
+            <line
+              key={`v${f}`}
+              x1={f * 100}
+              y1={0}
+              x2={f * 100}
+              y2={H}
+              stroke="rgba(255,255,255,0.10)"
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+          {[0.25, 0.75].map((f) => (
+            <line
+              key={`h${f}`}
+              x1={0}
+              y1={f * H}
+              x2={100}
+              y2={f * H}
+              stroke="rgba(255,255,255,0.10)"
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+
+          {dayArea && <path d={dayArea} fill="url(#sun-day-fill)" />}
+
+          <path
+            d={curve}
+            fill="none"
+            stroke="rgba(255,255,255,0.34)"
+            strokeWidth="2"
+            strokeLinecap="round"
+            vectorEffect="non-scaling-stroke"
+          />
+          {dayCurve && (
+            <path
+              d={dayCurve}
+              fill="none"
+              stroke="rgba(255,255,255,0.92)"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+            />
+          )}
+
+          {/* 地平线 0° */}
+          <line
+            x1={0}
+            y1={yHorizon}
+            x2={100}
+            y2={yHorizon}
+            stroke="rgba(255,255,255,0.5)"
+            strokeWidth="1"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+
+        <span
+          aria-hidden
+          className={`absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full ${
+            up ? "bg-white shadow-[0_0_10px_3px_rgba(255,255,255,0.45)]" : "border-2 border-white"
+          }`}
+          style={{ left: `${nowX}%`, top: `${(yOf(nowAlt) / H) * 100}%` }}
+        />
+      </div>
     </div>
   );
 }
 
 export { HOUR };
+export { temperatureStrokeColor };

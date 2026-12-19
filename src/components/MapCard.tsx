@@ -170,6 +170,7 @@ export function MapCard({
       style={{ gridArea: area }}
       onClick={onClick}
       role={onClick ? "button" : undefined}
+      data-glass-ignore
     >
       <div ref={box} className="absolute inset-0">
         {/* Basemap. Fades out entirely if the tile host stops answering. */}
@@ -253,6 +254,7 @@ export function MapCard({
         <button
           onClick={() => setPlaying((p) => !p)}
           aria-label={playing ? "pause" : "play"}
+          data-glass-ignore
           className="sky-chip flex h-7 w-7 shrink-0 items-center justify-center"
         >
           {playing ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}

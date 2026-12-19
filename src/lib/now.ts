@@ -40,20 +40,40 @@ export function nearestHour(hourly: OMHour[] | undefined, now: number): OMHour |
   return bestDiff <= 5400 ? best : null;
 }
 
+/** Anything that isn't a finite number becomes the fallback — a NaN in a tile
+ *  renders as "NaN" (or, with truncation, as nothing at all). */
+const finite = (v: unknown, fallback: number): number =>
+  typeof v === "number" && Number.isFinite(v) ? v : fallback;
+
 export function mergeNow(cur: CurrentWeather, hourly: OMHour[] | undefined): CurrentWeather {
   const h = nearestHour(hourly, cur.dt);
-  if (!h) return cur;
+  if (!h) {
+    // Even the observation alone can be missing fields for some coordinates.
+    return {
+      ...cur,
+      main: {
+        ...cur.main,
+        temp: finite(cur.main?.temp, 0),
+        feels_like: finite(cur.main?.feels_like, finite(cur.main?.temp, 0)),
+        humidity: finite(cur.main?.humidity, 0),
+        pressure: finite(cur.main?.pressure, 1013),
+      },
+      wind: { speed: finite(cur.wind?.speed, 0), deg: finite(cur.wind?.deg, 0) },
+      visibility: finite(cur.visibility, 10000),
+      clouds: { all: finite(cur.clouds?.all, 0) },
+    };
+  }
   return {
     ...cur,
     main: {
       ...cur.main,
-      temp: h.temp,
-      feels_like: h.feels,
-      humidity: h.humidity || cur.main.humidity,
-      pressure: h.pressure || cur.main.pressure,
+      temp: finite(h.temp, finite(cur.main?.temp, 0)),
+      feels_like: finite(h.feels, finite(cur.main?.temp, 0)),
+      humidity: finite(h.humidity, 0) || finite(cur.main?.humidity, 0),
+      pressure: finite(h.pressure, 0) || finite(cur.main?.pressure, 1013),
     },
-    wind: { speed: h.wind, deg: h.windDeg || cur.wind.deg },
-    clouds: { all: h.clouds },
+    wind: { speed: finite(h.wind, 0), deg: finite(h.windDeg, 0) || finite(cur.wind?.deg, 0) },
+    clouds: { all: finite(h.clouds, 0) },
     // Visibility from the observation, not the model: Open-Meteo reports 0 for
     // "not available" and a 0 on a fog tile is worse than a 10 km default.
     visibility: cur.visibility,

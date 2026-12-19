@@ -59,7 +59,7 @@ export function MoonCard({
     <div
       className={`sky-card min-w-0 overflow-hidden ${
         onClick
-          ? "cursor-pointer transition duration-200 ease-out hover:bg-white/15 active:scale-[0.99]"
+          ? "cursor-pointer transition duration-200 ease-out"
           : ""
       }`}
       style={{ gridArea: area }}

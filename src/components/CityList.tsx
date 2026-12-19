@@ -108,7 +108,8 @@ export function CityListPanel({
         {embedded ? (
           <button
             onClick={onClose}
-            className="sky-chip inline-flex h-11 w-11 shrink-0 items-center justify-center"
+            data-glass-ignore
+            className="sky-chip inline-flex h-11 w-11 shrink-0 items-center justify-center text-white"
             aria-label={T.t("back")}
           >
             <X className="h-4 w-4" />
@@ -116,7 +117,8 @@ export function CityListPanel({
         ) : (
           <Link
             to="/"
-            className="sky-chip inline-flex h-11 w-11 shrink-0 items-center justify-center"
+            data-glass-ignore
+            className="sky-chip inline-flex h-11 w-11 shrink-0 items-center justify-center text-white"
             aria-label={T.t("back")}
           >
             <ChevronLeft className="h-4 w-4" />
@@ -128,14 +130,19 @@ export function CityListPanel({
         <div className="relative">
           <button
             onClick={() => setMenuOpen((v) => !v)}
-            className="sky-chip inline-flex h-11 w-11 items-center justify-center"
+            data-glass-ignore
+            className="sky-chip inline-flex h-11 w-11 items-center justify-center text-white"
             aria-label="Menu"
           >
             <MoreHorizontal className="h-4 w-4" />
           </button>
           {menuOpen && (
-            <div className="menu-pop absolute right-0 top-full z-40 mt-2 w-52 overflow-hidden rounded-2xl border border-white/15 bg-[rgba(12,18,28,0.92)] text-sm backdrop-blur-2xl shadow-2xl">
+            <div
+              data-glass-ignore
+              className="menu-pop absolute right-0 top-full z-40 mt-2 w-52 overflow-hidden rounded-2xl border border-white/15 bg-[rgba(12,18,28,0.92)] text-sm text-white backdrop-blur-2xl shadow-2xl"
+            >
               <button
+                data-glass-ignore
                 onClick={() => {
                   setEditing((v) => !v);
                   setMenuOpen(false);
@@ -213,7 +220,10 @@ export function CityListPanel({
         {/* Solid panel, not a 10 %-white card: this floats over the city cards,
             and transparency there makes both texts collide. */}
         {query.trim().length >= 2 && (
-          <div className="absolute left-0 right-0 top-full z-40 mt-2 overflow-hidden rounded-2xl border border-white/15 bg-[rgba(12,18,28,0.92)] shadow-2xl backdrop-blur-2xl">
+          <div
+            data-glass-ignore
+            className="absolute left-0 right-0 top-full z-40 mt-2 overflow-hidden rounded-2xl border border-white/15 bg-[rgba(12,18,28,0.92)] text-white shadow-2xl backdrop-blur-2xl"
+          >
             {search.isFetching && !search.data?.length && (
               <div className="flex items-center gap-2 px-4 py-3 text-sm text-white/70">
                 <Loader2 className="h-4 w-4 animate-spin" /> {T.t("searching")}
@@ -228,6 +238,7 @@ export function CityListPanel({
             {search.data?.map((c, i) => (
               <button
                 key={`${c.lat}_${c.lon}_${i}`}
+                data-glass-ignore
                 onClick={() => pick(c)}
                 className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm hover:bg-white/10"
               >
@@ -287,7 +298,7 @@ export function CityList() {
   return (
     <div
       className="page-enter min-h-screen w-full overflow-x-hidden text-white"
-      style={{ background: "linear-gradient(160deg, #14324f 0%, #0a1b2e 100%)" }}
+      style={{ background: "#000000" }}
     >
       <CityListPanel />
     </div>
@@ -308,11 +319,12 @@ function MenuRow({
   return (
     <button
       onClick={onClick}
-      className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/10"
+      data-glass-ignore
+      className="flex w-full items-center gap-3 px-4 py-3 text-left text-white hover:bg-white/10"
     >
-      <span className="w-4">{checked && <Check className="h-4 w-4" />}</span>
-      <span className="w-6 text-white/80">{mark}</span>
-      <span>{label}</span>
+      <span className="w-4 text-white">{checked && <Check className="h-4 w-4" />}</span>
+      <span className="w-6 text-white">{mark}</span>
+      <span className="text-white">{label}</span>
     </button>
   );
 }
@@ -372,7 +384,7 @@ function CityCard({
       )}
       <button
         onClick={onOpen}
-        className={`sky-card relative min-w-0 flex-1 overflow-hidden text-left transition duration-200 ease-out hover:bg-white/15 active:scale-[0.99] ${
+        className={`sky-card relative min-w-0 flex-1 overflow-hidden text-left transition duration-200 ease-out ${
           compact ? "p-3" : "p-4"
         }`}
       >

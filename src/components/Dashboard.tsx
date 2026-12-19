@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Cloud, Droplet, Wind as WindIcon, CalendarDays } from "lucide-react";
 import type { CurrentWeather, DailySummary } from "@/lib/weather";
 import { weatherImageFromIcon } from "@/lib/weather";
@@ -21,6 +21,7 @@ import { MoonCard } from "@/components/MoonCard";
 import { MapCard } from "@/components/MapCard";
 import { PrecipColumn, PrecipDayBars, WindBand, WindSpark } from "@/components/Strips";
 import { Tile, type TileCtx } from "@/components/WeatherCards";
+import { Segmented, type SegmentedItem } from "@/lib/segmented";
 import sunriseIcon from "@/assets/images/sunrise.png";
 import sunsetIcon from "@/assets/images/sunset.png";
 
@@ -47,6 +48,8 @@ export function Dashboard({
   air,
   pressureTrend,
   normalHigh,
+  normals,
+  hourNormals,
   highlight,
   alerts,
   onOpenAlerts,
@@ -71,6 +74,13 @@ export function Dashboard({
   pressureTrend: number;
   /** Ten-year mean high for today's date, °C. */
   normalHigh?: number;
+  normals?: {
+    dayMin: number;
+    dayMax: number;
+    monthly: { min: number; max: number }[];
+    years: number;
+  };
+  hourNormals?: { min: number[]; max: number[]; mean: number[] };
   highlight: Highlight | null;
   alerts: WeatherAlert[];
   onOpenAlerts: () => void;
@@ -179,10 +189,10 @@ export function Dashboard({
     return `${desc.charAt(0).toUpperCase() + desc.slice(1)} conditions today. Wind gusts up to ${v.toFixed(0)} ${windUnit}.`;
   }, [cur, hourly, zh, windUnit, unitSettings.wind]);
 
-  const modes: { key: Mode; icon: React.ReactNode; label: string }[] = [
-    { key: "weather", icon: <Cloud className="h-4 w-4" />, label: T.t("modeWeather") },
-    { key: "precip", icon: <Droplet className="h-4 w-4" />, label: T.t("modePrecip") },
-    { key: "wind", icon: <WindIcon className="h-4 w-4" />, label: T.t("modeWind") },
+  const modes: Array<SegmentedItem<Mode>> = [
+    { value: "weather", icon: <Cloud className="h-4 w-4" />, label: "", ariaLabel: T.t("modeWeather") },
+    { value: "precip", icon: <Droplet className="h-4 w-4" />, label: "", ariaLabel: T.t("modePrecip") },
+    { value: "wind", icon: <WindIcon className="h-4 w-4" />, label: "", ariaLabel: T.t("modeWind") },
   ];
 
   const heading = {
@@ -212,23 +222,14 @@ export function Dashboard({
             <h2 className="truncate text-[17px] font-medium leading-tight">{heading.title}</h2>
             <p className="mt-0.5 truncate text-[13px] leading-tight text-white/70">{heading.sub}</p>
           </div>
-          <div className="flex shrink-0 items-center rounded-full bg-white/12 p-0.5">
-            {modes.map((m, i) => (
-              <Fragment key={m.key}>
-                {i === 2 && <span className="mx-0.5 h-5 w-px shrink-0 bg-white/20" aria-hidden />}
-                <button
-                  onClick={() => setMode(m.key)}
-                  aria-label={m.label}
-                  aria-pressed={mode === m.key}
-                  className={`flex h-8 w-9 items-center justify-center rounded-full transition duration-200 ease-out ${
-                    mode === m.key ? "bg-white/80 text-slate-900" : "text-white/80 hover:text-white"
-                  }`}
-                >
-                  {m.icon}
-                </button>
-              </Fragment>
-            ))}
-          </div>
+          <Segmented
+            className="shrink-0"
+            ariaLabel={heading.title}
+            iconMode
+            items={modes}
+            value={mode}
+            onChange={setMode}
+          />
         </div>
 
         {/* The strip. 天气 stays a row of icons; 降水 becomes the reference's
@@ -440,7 +441,15 @@ export function Dashboard({
       </section>
 
       {/* 月相 */}
-      <MoonCard now={cur.dt} tz={tz} lat={lat} lon={lon} lang={lang} area="mn" />
+      <MoonCard
+        now={cur.dt}
+        tz={tz}
+        lat={lat}
+        lon={lon}
+        lang={lang}
+        area="mn"
+        onClick={() => onOpen("moon")}
+      />
 
       {/* 天气地图 */}
       <MapCard lat={lat} lon={lon} place={place} tz={tz} zh={zh} area="mp" />

@@ -398,15 +398,21 @@ html {
    cards - misaligned surfaces are the first thing the eye catches.
    --------------------------------------------------------------------------- */
 @layer components {
-  /* Content layer: a stable translucent fill, no backdrop blur. The layer
-     behind it is a fixed gradient, so blurring it changes almost nothing
-     visually while costing a full-surface GPU pass per card per frame — and
-     glass-everything is exactly what the material guidance warns against.
-     Blur stays on the functional layer (.sky-chip / .sky-bar / sheets). */
+  /* Content layer: a stable translucent glass tint, painted entirely by CSS.
+     Deliberately NO backdrop-filter and NO SVG displacement filter here.
+     Those had to re-sample / re-rasterise every card while the page scrolled
+     and produced the vertical tearing/banding in the scrolling screenshot.
+     The darker tint also keeps white copy readable over pale daytime sky
+     pictures, and because it is plain CSS the card looks the same on its
+     first frame — it never waits for the liquid-glass script to attach. */
   .sky-card {
     border-radius: 1.375rem;
     border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(255, 255, 255, 0.13);
+    background-color: rgba(12, 18, 28, 0.38);
+    box-shadow:
+      0 6px 20px rgba(0, 0, 0, 0.2),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.3),
+      inset 0 1px 0 rgba(255, 255, 255, 0.42);
   }
 
   /* No `display` here - sizing/display stays with the caller so `hidden` and
@@ -527,8 +533,14 @@ html {
   opacity: 0.85;
 }
 
+/* The centred hero data sits directly on a bright, detailed picture. A tight
+   contact shadow keeps glyph edges sharp and a wider soft shadow lifts the
+   whole block without looking like a hard outline. */
 .sky-hero-shadow {
-  text-shadow: 0 1px 16px rgba(0, 0, 0, 0.22);
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.62),
+    0 2px 8px rgba(0, 0, 0, 0.46),
+    0 6px 24px rgba(0, 0, 0, 0.36);
 }
 
 /* Accessibility mirrors of the materials above. */
@@ -1005,5 +1017,211 @@ html {
     border: 0;
     border-radius: 999px;
     background: #fff;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Liquid glass buttons
+
+   Static refraction: src/lib/liquid-glass.ts gives every button / card
+   (`button`, `[role="button"]`, `a.lsg-button`) the class `liquid-glass` and
+   an inline `--lsg-ref: url(#lsg-glass-N)` pointing at its displacement-map
+   filter. The rules below apply that filter together with the glass blur
+   chain and the highlight edge, so refraction and highlight are visible at
+   rest. Pressing adds only the scale / shadow feedback; the shape
+   (border-radius) is never changed here — cards, pills and chips keep their
+   own rounded form. Full-screen scrims and the radar play chip carry
+   `data-glass-ignore` and keep their original look.
+   --------------------------------------------------------------------------- */
+/* Keep the -webkit- alias out of this file: Lightning CSS (Vite) treats a
+   hand-written prefix as the canonical value, drops the unprefixed property,
+   and browsers without the alias then ignore the rule. */
+[class].liquid-glass:not([data-glass-ignore]) {
+  /* A dark, softly tinted glass film: the weather backgrounds can be bright
+     (daytime skies), and white text needs a legible base. The backdrop chain
+     adds blur, saturation and brightness on the sampled background. */
+  background-color: rgba(12, 18, 28, 0.38) !important;
+  box-shadow:
+    0 6px 20px rgba(0, 0, 0, 0.2),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42) !important;
+  backdrop-filter: var(--lsg-ref, blur(0.01px)) blur(16px) saturate(160%) brightness(0.92);
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.16s ease-out,
+    box-shadow 0.16s ease-out;
+}
+
+/* Pressed / active feedback on top of the resting glass: a slightly brighter
+   film and a small scale pop (the easing overshoots and settles back). */
+[class].liquid-glass:not([data-glass-ignore]):active,
+[class].liquid-glass.liquid-glass-active:not([data-glass-ignore]),
+[class].liquid-glass-active:not([data-glass-ignore]) {
+  background-color: rgba(12, 18, 28, 0.46) !important;
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.26),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55) !important;
+  transform: scale(1.045);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [class].liquid-glass:not([data-glass-ignore]) {
+    transition: none;
+  }
+  [class].liquid-glass:not([data-glass-ignore]):active,
+  [class].liquid-glass.liquid-glass-active:not([data-glass-ignore]) {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  [class].liquid-glass:not([data-glass-ignore]) {
+    background-color: rgba(26, 32, 44, 0.94) !important;
+    backdrop-filter: none !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  [class].liquid-glass:not([data-glass-ignore]) {
+    background-color: rgba(16, 20, 28, 0.96) !important;
+    backdrop-filter: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Segmented control (reference: segmented-control.js + liquid-glass-slider.css)
+
+   The indicator is a white solid pill at rest; while the spring moves it or
+   it is dragged, SmallLiquidGlass swaps in a body-level transparent lens
+   (`.small-glass-lens`) that refracts the composited page, and the mix fades
+   it back to white as the motion settles. The source pill is hidden only
+   while the lens exists (`.small-glass-source`), keeping layout geometry.
+   --------------------------------------------------------------------------- */
+.segmented {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  padding: 4px;
+  gap: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.segmented .seg-indicator {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: 0;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+  z-index: 2;
+  backdrop-filter: none;
+  transition: none;
+}
+.segmented .seg-indicator.small-glass-source {
+  opacity: 0;
+}
+.segmented .seg-item {
+  position: relative;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.8);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.2s ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+.segmented .seg-item:hover {
+  color: #fff;
+}
+.segmented .seg-item.active {
+  color: #0f172a;
+  font-weight: 600;
+}
+.segmented .seg-item:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline-offset: 2px;
+}
+
+/* Icon switcher of the 24-hour card (weather / precipitation / wind). */
+.segmented--icons {
+  height: 2.25rem;
+  padding: 4px;
+  gap: 0;
+  background: rgba(255, 255, 255, 0.12);
+}
+.segmented--icons .seg-item {
+  width: 2.125rem;
+  height: 1.75rem;
+  padding: 0;
+}
+.segmented--icons .seg-item svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* Actual / feels-like switcher in the detail sheet. */
+.segmented--detail {
+  display: flex;
+  width: 100%;
+  padding: 4px;
+  gap: 4px;
+  background: var(--detail-control);
+  font-size: 0.95rem;
+}
+.segmented--detail .seg-item {
+  flex: 1 1 0;
+  padding: 0.6rem 0.75rem;
+  color: var(--detail-muted);
+}
+.segmented--detail .seg-item:hover {
+  color: var(--detail-foreground);
+}
+.segmented--detail .seg-item.active {
+  color: var(--detail-selected-foreground);
+  font-weight: 600;
+}
+
+/* Body-level lens that stands in for the pill while glass is active. */
+.small-glass-lens {
+  position: fixed;
+  /* Above sheets/modals (z-40 top bars, z-50 alerts, z-60 detail/units):
+     while the pill is in motion the in-track indicator is hidden and this
+     body-level lens stands in for it. At z-40 it sat *behind* the detail
+     sheet, so the selected segment briefly lost its white pill and its dark
+     label became unreadable on the dark panel. */
+  z-index: 70;
+  pointer-events: none;
+  box-sizing: border-box;
+  background: rgba(255, 255, 255, 0.04);
+  outline: 1px solid rgba(255, 255, 255, 0.45);
+  backdrop-filter: var(--lg-filter, blur(0.01px)) saturate(150%);
+  transition: none;
+}
+.segmented .seg-indicator[data-elevated="true"]:not(.small-glass-source) {
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18), 0 0 0 6px rgba(255, 255, 255, 0.08);
+}
+/* The lens covers the source while active (same stacking context as the pill,
+   above its track but below modals only by z-index of the segmented control),
+   so the source is hidden and the body-level lens draws instead. */
+.segmented .seg-indicator.small-glass-source {
+  box-shadow: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .small-glass-lens {
+    display: none !important;
+  }
+  .segmented .seg-indicator.small-glass-source {
+    opacity: 1;
   }
 }

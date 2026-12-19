@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>太阳光效（无方形边界）</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            margin: 0;
+            background: #000;
+            overflow: hidden;
+        }
+        .wrapper {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+        .bg-img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+        /* 锚点只负责定位圆心，本身没有大小、不裁切任何内容 */
+        .sun-anchor {
+            position: absolute;
+            left: 34.3%;
+            top: 23.2%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+        }
+        /* 内层柔和呼吸光晕 */
+        .sun-core-glow {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            width: 14%;
+            aspect-ratio: 1;
+            border-radius: 50%;
+            background: radial-gradient(
+                circle,
+                rgba(255, 248, 200, 0.75) 0%,
+                rgba(255, 222, 110, 0.32) 40%,
+                rgba(255, 195, 65, 0.07) 70%,
+                transparent
+            );
+            filter: blur(10px);
+            animation: breathe 4.2s ease-in-out infinite;
+        }
+        /* 主射线：超大尺寸，向外延伸出画面，没有方形截断 */
+        .rays-main {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            width: 300vw;
+            height: 300vw;
+            transform: translate(-50%, -50%);
+            background: repeating-conic-gradient(
+                from 0deg,
+                rgba(255, 235, 130, 0.3) 0deg 3.5deg,
+                transparent 3.5deg 16deg
+            );
+            /* mask 只在圆心位置挖空太阳本体，外围射线完全放开 */
+            mask-image: radial-gradient(circle, transparent 4.5%, #000 5%);
+            -webkit-mask-image: radial-gradient(circle, transparent 4.5%, #000 5%);
+            filter: blur(5px);
+            mix-blend-mode: screen;
+            animation: rotateRays 140s linear infinite;
+        }
+        /* 第二层细射线，反向慢转 */
+        .rays-sub {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            width: 260vw;
+            height: 260vw;
+            transform: translate(-50%, -50%);
+            background: repeating-conic-gradient(
+                from 20deg,
+                rgba(255, 242, 160, 0.18) 0deg 2.5deg,
+                transparent 2.5deg 20deg
+            );
+            mask-image: radial-gradient(circle, transparent 4.5%, #000 5%);
+            -webkit-mask-image: radial-gradient(circle, transparent 4.5%, #000 5%);
+            filter: blur(8px);
+            mix-blend-mode: screen;
+            animation: rotateRaysReverse 180s linear infinite;
+        }
+
+        @keyframes breathe {
+            0%, 100% {
+                opacity: 0.7;
+            }
+            50% {
+                opacity: 1;
+            }
+        }
+        @keyframes rotateRays {
+            from { transform: translate(-50%, -50%) rotate(0deg); }
+            to { transform: translate(-50%, -50%) rotate(360deg); }
+        }
+        @keyframes rotateRaysReverse {
+            from { transform: translate(-50%, -50%) rotate(360deg); }
+            to { transform: translate(-50%, -50%) rotate(0deg); }
+        }
+    </style>
+    <div class="wrapper">
+        <img class="bg-img" src="1a.png" alt="蓝天太阳">
+        <div class="sun-anchor">
+            <div class="sun-core-glow"></div>
+            <div class="rays-main"></div>
+            <div class="rays-sub"></div>
+        </div>
+    </div>
+</body>
+</html>

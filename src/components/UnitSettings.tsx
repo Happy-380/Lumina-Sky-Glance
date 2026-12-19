@@ -105,6 +105,8 @@ function UnitDropdown<T extends string>({
   return (
     <div ref={ref} className="relative">
       <button
+        type="button"
+        data-glass-ignore
         onClick={() => setOpen((v) => !v)}
         className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-[15px] hover:bg-detail-control"
       >
@@ -135,6 +137,8 @@ function UnitDropdown<T extends string>({
               return (
                 <button
                   key={opt.value}
+                  type="button"
+                  data-glass-ignore
                   onClick={() => {
                     onChange(opt.value);
                     setOpen(false);
@@ -215,6 +219,7 @@ export function UnitSettingsSheet({ onClose }: { onClose: () => void }) {
       <button
         type="button"
         className="detail-fade-enter absolute inset-0 bg-detail-overlay backdrop-blur-sm"
+        data-glass-ignore
         onClick={onClose}
         aria-label={T.t("close")}
       />
@@ -253,6 +258,8 @@ export function UnitSettingsSheet({ onClose }: { onClose: () => void }) {
               return (
                 <button
                   key={opt.value}
+                  type="button"
+                  data-glass-ignore
                   onClick={() => update("temperature", opt.value)}
                   className={`flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left text-[15px] transition hover:bg-detail-control ${
                     i < TEMP_OPTIONS.length - 1 ? "border-b border-detail-line" : ""
@@ -311,6 +318,8 @@ export function UnitSettingsSheet({ onClose }: { onClose: () => void }) {
 
           {/* Restore Defaults */}
           <button
+            type="button"
+            data-glass-ignore
             onClick={restoreDefaults}
             className={`mt-5 w-full rounded-2xl border border-detail-line bg-detail-surface px-4 py-4 text-left transition hover:bg-detail-control active:scale-[0.99] ${
               isDefault ? "opacity-70" : ""

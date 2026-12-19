@@ -63,9 +63,10 @@ function NoticeShell({
 }) {
   return (
     <div
+      data-glass-card
       className={`sky-card relative min-w-0 overflow-hidden ${
         onClick
-          ? "cursor-pointer transition duration-200 ease-out hover:bg-white/15 active:scale-[0.99]"
+          ? "cursor-pointer transition duration-200 ease-out"
           : ""
       }`}
       style={{ gridArea: area }}
@@ -193,6 +194,7 @@ export function AlertSheet({
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
       <button
         className="detail-fade-enter absolute inset-0 bg-black/45 backdrop-blur-sm"
+        data-glass-ignore
         onClick={onClose}
         aria-label={zh ? "关闭" : "Close"}
       />

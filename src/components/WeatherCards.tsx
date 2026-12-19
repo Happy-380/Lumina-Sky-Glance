@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import {
   Thermometer,
   Wind,
@@ -18,6 +19,7 @@ import { degToCompass } from "@/lib/weather";
 import { formatTimeL } from "@/lib/i18n";
 import { TREND_EPS, type MetricKey } from "@/components/MetricDetail";
 import { categoryLabel } from "@/lib/aqi";
+import { sunDay, solarAltitude, localMidnight } from "@/lib/sun";
 import arrowUp from "@/assets/icons/arrow-0.png";
 import arrowDown from "@/assets/icons/arrow-180.png";
 import {
@@ -120,7 +122,7 @@ function Card({
       }
       className={`sky-card min-h-[7.5rem] min-w-0 overflow-hidden ${
         onClick
-          ? "cursor-pointer transition duration-200 ease-out hover:bg-white/15 active:scale-[0.98]"
+          ? "cursor-pointer transition duration-200 ease-out"
           : ""
       }`}
     >
@@ -225,16 +227,66 @@ function WindDial({ deg, value }: { deg: number; value: string }) {
   );
 }
 
-function SunArc({ progress }: { progress: number }) {
-  const p = Math.min(Math.max(progress, 0), 1);
-  const x = 4 + p * 92;
-  const y = 30 - Math.sin(p * Math.PI) * 22;
+/**
+ * The day's sun path, as in the reference tile: a horizon line, the arc of the
+ * sun above it between sunrise and sunset, the dip below it at night, and the
+ * sun itself sitting on the curve at the current moment — filled while it is
+ * up, a hollow ring while it is down.
+ */
+function SunArc({ now, lat, lon, tz }: { now: number; lat: number; lon: number; tz: number }) {
+  /* The y axis is the sun's altitude: a real, smooth curve that is low at both
+     ends and high at solar noon, whatever the season. The horizon is 0°; the
+     sun sits on the curve at the current minute — a true circle, so it is an
+     HTML element rather than a <circle> inside the stretched SVG. */
+  const { samples, min, max } = useMemo(() => sunDay(now, tz, lat, lon, 10), [now, tz, lat, lon]);
+  const midnight = localMidnight(now, tz);
+
+  /* No clamping: the whole curve is scaled to its real range, so it stays smooth
+     through sunrise and sunset. Clamping flattened it into a straight run near
+     the horizon, which read as a kink. */
+  const LO = min - 3;
+  const HI = max + 5;
+  const H = 52;
+  const yOf = (alt: number) => ((HI - alt) / (HI - LO)) * H;
+  const yHorizon = yOf(0);
+
+  const pts = samples.map(
+    (s, i) =>
+      `${i === 0 ? "M" : "L"} ${((s.minute / (24 * 60)) * 100).toFixed(2)} ${yOf(s.altitude).toFixed(2)}`,
+  );
+  const nowX = Math.min(Math.max(((now - midnight) / 86400) * 100, 0), 100);
+  const nowAlt = solarAltitude(now, lat, lon);
+  const up = nowAlt > 0;
+
   return (
-    <svg viewBox="0 0 100 44" className="my-[2cqi] h-[18cqi] max-h-16 w-full">
-      <path d="M4 30 Q50 -10 96 30" fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth="1.5" />
-      <line x1="0" y1="34" x2="100" y2="34" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
-      <circle cx={x} cy={y} r="3.5" fill="white" />
-    </svg>
+    <div className="relative my-[1cqi] h-[19cqi] max-h-[4.25rem] w-full">
+      <svg viewBox="0 0 100 52" preserveAspectRatio="none" className="h-full w-full" aria-hidden>
+        <line
+          x1="0"
+          y1={yHorizon}
+          x2="100"
+          y2={yHorizon}
+          stroke="rgba(255,255,255,0.42)"
+          strokeWidth="0.7"
+          vectorEffect="non-scaling-stroke"
+        />
+        <path
+          d={pts.join(" ")}
+          fill="none"
+          stroke="rgba(255,255,255,0.62)"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
+      <span
+        aria-hidden
+        className={`absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${
+          up ? "bg-white" : "border-[1.5px] border-white"
+        }`}
+        style={{ left: `${nowX}%`, top: `${(yOf(nowAlt) / H) * 100}%` }}
+      />
+    </div>
   );
 }
 
@@ -323,13 +375,13 @@ export function AqiTile({ ctx, area = "aq" }: { ctx: TileCtx; area?: TileKey }) 
           </span>
         </div>
         <div
-          className="relative mt-auto mb-[3cqi] h-[3cqi] min-h-[6px] rounded-full"
+          className="relative mt-auto mb-[2.5cqi] h-[1.2cqi] min-h-[3px] rounded-full"
           style={{
             background: "linear-gradient(to right,#22c55e,#eab308,#f97316,#ef4444,#a855f7)",
           }}
         >
           <div
-            className="absolute top-1/2 aspect-square h-[7cqi] min-h-[10px] rounded-full bg-white shadow"
+            className="absolute top-1/2 h-2 w-2 rounded-full bg-white shadow-[0_0_0_1.5px_rgba(0,0,0,0.25)]"
             style={{ left: `${aqiPct}%`, transform: "translate(-50%,-50%)" }}
           />
         </div>
@@ -375,9 +427,9 @@ export function FeelsTile({ ctx, area = "fs" }: { ctx: TileCtx; area?: TileKey }
 export function SunTile({ ctx, area = "sr" }: { ctx: TileCtx; area?: TileKey }) {
   const { cur, tz, T } = ctx;
 
-  /* The tile always answers "what happens next on the sun's clock": before
-     dawn it is today's sunrise, during the day it is today's sunset, and after
-     sunset it is tomorrow's dawn — exactly the rule the sketch states. */
+  /* The tile answers "what happens next on the sun's clock": before dawn it is
+     today's sunrise, during the day today's sunset, after sunset tomorrow's
+     dawn. */
   const tomorrowSunrise = ctx.tomorrowSunrise ?? cur.sys.sunrise + 86400;
   const nextIsSunrise = cur.dt < cur.sys.sunrise || cur.dt >= cur.sys.sunset;
   const eventAt = nextIsSunrise
@@ -385,42 +437,21 @@ export function SunTile({ ctx, area = "sr" }: { ctx: TileCtx; area?: TileKey }) 
       ? cur.sys.sunrise
       : tomorrowSunrise
     : cur.sys.sunset;
-  const tomorrow = nextIsSunrise && cur.dt >= cur.sys.sunset;
-  const progress = (cur.dt - cur.sys.sunrise) / (cur.sys.sunset - cur.sys.sunrise || 1);
-  const dayMinutes = Math.max(0, Math.round((cur.sys.sunset - cur.sys.sunrise) / 60));
+  const other = nextIsSunrise ? cur.sys.sunset : cur.sys.sunrise;
 
   return (
     <Card area={area} onClick={() => ctx.onOpen("sun")}>
       <Head
-        title={T.t("sunrise") + "/" + T.t("sunset")}
+        title={T.t(nextIsSunrise ? "sunrise" : "sunset")}
         icon={<Icon>{nextIsSunrise ? <Sunrise /> : <SunsetIcon />}</Icon>}
       />
       <Body>
-        {/* Time and label stack: side by side they fight for width in a
-           one-column tile, and the label was the thing getting cut once the
-           handwriting face inflated the type. */}
-        <div className="min-w-0">
-          <span className="block font-light leading-none tabular-nums" style={{ fontSize: FS.big }}>
-            {formatTimeL(eventAt, tz)}
-          </span>
-          <span className="mt-[0.5cqi] block truncate text-white/70" style={{ fontSize: FS.tiny }}>
-            {T.t(nextIsSunrise ? "sunrise" : "sunset")}
-            {tomorrow ? (T.lang === "zh" ? " · 明天" : " · tomorrow") : ""}
-          </span>
-        </div>
-        <SunArc progress={progress} />
-        <div
-          className="mt-auto flex min-w-0 items-baseline justify-between gap-2 text-white/60"
-          style={{ fontSize: FS.tiny }}
-        >
-          <span className="min-w-0 truncate">
-            {T.t(nextIsSunrise ? "sunset" : "sunrise")}{" "}
-            {formatTimeL(nextIsSunrise ? cur.sys.sunset : cur.sys.sunrise, tz)}
-          </span>
-          <span className="shrink-0 tabular-nums">
-            {T.t("daylight")} {Math.floor(dayMinutes / 60)}h
-            {String(dayMinutes % 60).padStart(2, "0")}
-          </span>
+        <span className="block font-light leading-none tabular-nums" style={{ fontSize: FS.big }}>
+          {formatTimeL(eventAt, tz)}
+        </span>
+        <SunArc now={cur.dt} lat={cur.coord.lat} lon={cur.coord.lon} tz={tz} />
+        <div className="mt-auto min-w-0 truncate text-white/70" style={{ fontSize: FS.body }}>
+          {T.t(nextIsSunrise ? "sunset" : "sunrise")}：{formatTimeL(other, tz)}
         </div>
       </Body>
     </Card>
@@ -442,7 +473,7 @@ export function AvgTile({ ctx, area = "av" }: { ctx: TileCtx; area?: TileKey }) 
   const deltaC = ctx.todayHi - normalHigh;
   const diff = Math.round(convertTempDelta(deltaC, tempUnit));
   return (
-    <Card area={area} onClick={() => ctx.onOpen("conditions")}>
+    <Card area={area} onClick={() => ctx.onOpen("average")}>
       <Head
         title={ctx.T.t("average")}
         icon={
@@ -508,7 +539,8 @@ export function PrecipTile({ ctx, area = "pc" }: { ctx: TileCtx; area?: TileKey 
 }
 
 export function VisibilityTile({ ctx, area = "vs" }: { ctx: TileCtx; area?: TileKey }) {
-  const km = convertDistance(ctx.cur.visibility / 1000, ctx.unitSettings.distance);
+  const visMeters = Number.isFinite(ctx.cur.visibility) ? ctx.cur.visibility : 10000;
+  const km = convertDistance(visMeters / 1000, ctx.unitSettings.distance);
   return (
     <Card area={area} onClick={() => ctx.onOpen("visibility")}>
       <Head
@@ -545,7 +577,7 @@ export function HumidityTile({ ctx, area = "hm" }: { ctx: TileCtx; area?: TileKe
         }
       />
       <Body>
-        <Big>{ctx.cur.main.humidity}%</Big>
+        <Big>{Number.isFinite(ctx.cur.main?.humidity) ? ctx.cur.main.humidity : 0}%</Big>
         <Bar pct={ctx.cur.main.humidity} color="bg-teal-200" />
         <Note>
           {ctx.T.t("feelsLike")} {toDisplayTemp(ctx.cur.main.feels_like)}
@@ -577,23 +609,32 @@ export function CloudTile({ ctx, area = "cl" }: { ctx: TileCtx; area?: TileKey }
 }
 
 export function PressureTile({ ctx, area = "pr" }: { ctx: TileCtx; area?: TileKey }) {
-  const p = convertPressure(ctx.cur.main.pressure, ctx.unitSettings.pressure);
+  const rawPressure =
+    Number.isFinite(ctx.cur.main?.pressure) && ctx.cur.main.pressure > 0
+      ? ctx.cur.main.pressure
+      : 1013;
+  const p = convertPressure(rawPressure, ctx.unitSettings.pressure);
+  const unitLabel = ctx.lang === "zh" ? ctx.T.t("hpa") : p.label;
 
-  /* Pressure reads the same way as air quality: one number, then a scale with a
-     marker on it. The dial this replaced laid a tick arc, an arrow and the value
-     on top of each other, so the scale was decoration and the arrow could be
-     read as a value indicator rather than a trend. */
-  const MIN = 980;
-  const MAX = 1040;
-  const pct = Math.min(Math.max(((ctx.cur.main.pressure - MIN) / (MAX - MIN)) * 100, 0), 100);
+  /* Reference: a ring of ticks around a bottom gap, the current reading lit
+     white and thick, the trend arrow above the number, the unit under it, and
+     低/高 sitting in the gap at the bottom of the ring. */
   const trend = ctx.pressureTrend;
   const dir = trend > TREND_EPS ? "up" : trend < -TREND_EPS ? "down" : "flat";
-  const trendLabel =
-    dir === "up"
-      ? ctx.T.t("trendRising")
-      : dir === "down"
-        ? ctx.T.t("trendFalling")
-        : ctx.T.t("trendSteady");
+
+  /* 960–1060 hPa: the same span the old gauge used, so a normal reading lands in
+     the upper-right of the ring instead of pinned at the scale's end. */
+  const MIN = 960;
+  const MAX = 1060;
+  const pct = Math.min(Math.max((rawPressure - MIN) / (MAX - MIN), 0), 1);
+
+  const TICKS = 48;
+  const GAP = 104; // degrees left open at the bottom
+  const SWEEP = 360 - GAP;
+  // Ticks start just past the gap and run clockwise; the gap is centred on
+  // 180° (6 o'clock), so it opens straight down.
+  const START = 180 + GAP / 2;
+  const active = Math.round(pct * (TICKS - 1));
 
   return (
     <Card area={area} onClick={() => ctx.onOpen("pressure")}>
@@ -604,44 +645,73 @@ export function PressureTile({ ctx, area = "pr" }: { ctx: TileCtx; area?: TileKe
             <Gauge />
           </Icon>
         }
-        right={
-          <span className="flex items-center gap-1 text-white/70">
-            {dir === "flat" ? (
-              <ArrowRight className="h-3 w-3" aria-hidden />
-            ) : (
-              /* Same artwork as the pressure sheet's headline arrow. */
-              <img
-                src={dir === "up" ? arrowUp : arrowDown}
-                alt=""
-                aria-hidden
-                className="h-3 w-3 shrink-0"
-              />
-            )}
-            <span className="truncate">{trendLabel}</span>
-          </span>
-        }
       />
       <Body>
-        <div className="min-w-0">
-          <Big>{p.value.toFixed(0)}</Big>
-          <div className="mt-[0.5cqi] text-white/70" style={{ fontSize: FS.tiny }}>
-            {p.label}
-          </div>
-        </div>
-
-        <div className="mt-auto">
-          <div className="relative h-[3cqi] min-h-[6px] rounded-full bg-white/20">
-            <span
-              className="absolute top-1/2 aspect-square h-[7cqi] min-h-[9px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow"
-              style={{ left: `${pct}%` }}
-            />
-          </div>
+        <div className="relative -mt-[2cqi] flex min-h-0 w-full flex-1 items-center justify-center">
           <div
-            className="mt-[1cqi] flex justify-between text-white/60"
-            style={{ fontSize: FS.tiny }}
+            className="relative aspect-square max-h-[9rem] w-auto min-h-0"
+            style={{ height: "100%" }}
           >
-            <span>{ctx.T.t("pressLow")}</span>
-            <span>{ctx.T.t("pressHigh")}</span>
+            <svg viewBox="0 0 100 100" className="h-full w-full" aria-hidden>
+              {Array.from({ length: TICKS }).map((_, i) => {
+                const on = i === active;
+                const near = Math.abs(i - active) <= 1;
+                const dist = Math.abs(i - active);
+                // Ticks fade with distance from the reading, like the reference.
+                const op = on ? 1 : near ? 0.5 : dist <= 4 ? 0.32 : 0.22;
+                return (
+                  <line
+                    key={i}
+                    x1="50"
+                    y1="7"
+                    x2="50"
+                    y2={on ? "20" : "15"}
+                    stroke="#fff"
+                    strokeOpacity={op}
+                    strokeWidth={on ? 4 : 2.6}
+                    strokeLinecap="round"
+                    transform={`rotate(${START + (i / (TICKS - 1)) * SWEEP} 50 50)`}
+                  />
+                );
+              })}
+            </svg>
+
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              {dir === "flat" ? (
+                <ArrowRight
+                  className="h-[4.5cqi] w-[4.5cqi] max-h-4 max-w-4 text-white/85"
+                  aria-hidden
+                />
+              ) : (
+                <img
+                  src={dir === "up" ? arrowUp : arrowDown}
+                  alt=""
+                  aria-hidden
+                  className="h-[8cqi] max-h-[1.4rem] w-auto"
+                />
+              )}
+              <span
+                className="mt-[0.4cqi] whitespace-nowrap font-light leading-none tracking-tight tabular-nums"
+                style={{ fontSize: "clamp(18px, 12cqi, 26px)" }}
+              >
+                {Math.round(p.value).toLocaleString()}
+              </span>
+              <span
+                className="mt-[0.3cqi] text-white/70"
+                style={{ fontSize: "clamp(11px, 6cqi, 15px)" }}
+              >
+                {unitLabel}
+              </span>
+            </div>
+
+            {/* 低/高 sit inside the ring's bottom opening. */}
+            <div
+              className="absolute inset-x-0 bottom-[7%] flex justify-between px-[15%] text-white/70"
+              style={{ fontSize: FS.label }}
+            >
+              <span>{ctx.T.t("pressLow")}</span>
+              <span>{ctx.T.t("pressHigh")}</span>
+            </div>
           </div>
         </div>
       </Body>
