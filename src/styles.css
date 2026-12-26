@@ -293,6 +293,9 @@ html {
   --detail-bar-foreground: oklch(0.18 0.006 250);
   --weather-temperature: oklch(0.72 0.19 48);
   --weather-rain: oklch(0.76 0.14 225);
+  /* Frozen precipitation: snow is white, rain/snow mix is violet. */
+  --weather-snow: oklch(0.98 0.004 248);
+  --weather-sleet: oklch(0.72 0.18 300);
   --weather-wind: oklch(0.77 0.12 180);
   --weather-humidity: oklch(0.74 0.13 240);
   --weather-visibility: oklch(0.82 0.02 250);
@@ -533,14 +536,16 @@ html {
   opacity: 0.85;
 }
 
-/* The centred hero data sits directly on a bright, detailed picture. A tight
-   contact shadow keeps glyph edges sharp and a wider soft shadow lifts the
-   whole block without looking like a hard outline. */
+/* The centred hero data sits directly on a bright, changing sky. Keep its
+   glyphs fully opaque (see the hero markup): a translucent fill lets the
+   shadow show through the strokes, which makes the small labels look grey and
+   dirty. A cool navy shadow, kept close beneath the glyphs, separates the text
+   from the picture without turning into a heavy black outline. */
 .sky-hero-shadow {
   text-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.62),
-    0 2px 8px rgba(0, 0, 0, 0.46),
-    0 6px 24px rgba(0, 0, 0, 0.36);
+    0 1px 1px rgba(10, 25, 47, 0.24),
+    0 3px 8px rgba(10, 25, 47, 0.22),
+    0 8px 20px rgba(10, 25, 47, 0.14);
 }
 
 /* Accessibility mirrors of the materials above. */

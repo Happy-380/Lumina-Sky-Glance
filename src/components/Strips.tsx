@@ -1,4 +1,6 @@
+import { Snowflake } from "lucide-react";
 import type { OMHour } from "@/lib/openmeteo";
+import { precipColor, type PrecipKind } from "@/lib/precip";
 
 /**
  * The two chart idioms the hourly and 10-day cards need.
@@ -165,27 +167,60 @@ export function WindSpark({ hours, max: sharedMax }: { hours: OMHour[]; max: num
  * in from the floor, and prints the number under it. Rounded, dashed, empty
  * when there is nothing to show: that emptiness is the information.
  */
-export function PrecipColumn({ pct, showDrop }: { pct: number; showDrop: boolean }) {
+export function PrecipColumn({
+  pct,
+  showDrop,
+  kind,
+}: {
+  pct: number;
+  showDrop: boolean;
+  /** Phase of this hour: rain keeps blue, snow is white, sleet violet. */
+  kind?: PrecipKind | null;
+}) {
   return (
     <>
       <div className="precip-ghost relative h-9 w-4 overflow-hidden rounded-md border border-dashed border-white/25 bg-white/5">
         <div
-          className="absolute inset-x-0 bottom-0 rounded-md bg-[var(--weather-rain)] transition-[height] duration-300"
-          style={{ height: `${Math.max(Math.min(pct, 100), 2)}%`, opacity: pct > 0 ? 1 : 0 }}
+          className="absolute inset-x-0 bottom-0 rounded-md transition-[height] duration-300"
+          style={{
+            height: `${Math.max(Math.min(pct, 100), 2)}%`,
+            opacity: pct > 0 ? 1 : 0,
+            background: precipColor(kind),
+          }}
         />
       </div>
       {/* Dashed rule across the strip, separating the bars from the numbers. */}
       <span className="flex w-full items-center justify-center gap-0.5 border-t border-dashed border-white/20 pt-0.5 text-[12px] font-medium tabular-nums">
-        {showDrop && <Droplet />}
+        {showDrop && <PrecipIcon kind={kind} />}
         {Math.round(pct)}%
       </span>
     </>
   );
 }
 
-function Droplet() {
+/**
+ * Probability icon: droplet for rain, snowflake for snow and sleet. The
+ * snowflake inherits the phase colour (white for snow, violet for sleet).
+ */
+export function PrecipIcon({
+  kind,
+  className = "h-3 w-3",
+}: {
+  kind?: PrecipKind | null;
+  className?: string;
+}) {
+  if (kind === "snow" || kind === "sleet") {
+    return (
+      <Snowflake
+        className={className}
+        style={{ color: precipColor(kind) }}
+        strokeWidth={2.4}
+        aria-hidden
+      />
+    );
+  }
   return (
-    <svg viewBox="0 0 24 24" className="h-3 w-3 fill-[var(--weather-rain)]" aria-hidden>
+    <svg viewBox="0 0 24 24" className={`${className} fill-[var(--weather-rain)]`} aria-hidden>
       <path d="M12 2.5c3.6 4.2 6 7.4 6 10.2A6 6 0 0 1 6 12.7C6 9.9 8.4 6.7 12 2.5Z" />
     </svg>
   );
@@ -198,6 +233,8 @@ export interface PrecipBucket {
   day: boolean;
   /** This slice is happening right now. */
   now: boolean;
+  /** Combined phase of the hours in this two-hour slice. */
+  kind?: PrecipKind | null;
 }
 
 /**
@@ -221,8 +258,12 @@ export function PrecipDayBars({ buckets }: { buckets: PrecipBucket[] }) {
             >
               {fill > 0 && (
                 <span
-                  className="absolute inset-x-0 bottom-0 rounded-[2px] bg-[var(--weather-rain)]"
-                  style={{ height: `${fill}%`, opacity: b.day ? 1 : 0.45 }}
+                  className="absolute inset-x-0 bottom-0 rounded-[2px]"
+                  style={{
+                    height: `${fill}%`,
+                    opacity: b.day ? 1 : 0.45,
+                    background: precipColor(b.kind),
+                  }}
                 />
               )}
               {b.now && <span className="absolute inset-0 rounded-[2px] border border-white/85" />}

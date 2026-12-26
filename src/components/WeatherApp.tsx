@@ -639,19 +639,22 @@ export function WeatherApp() {
                 {/* Hero — same vertical rhythm as the iOS app: place label, city,
                  reading, high/low, then feels-like. Nothing else competes. */}
                 <section className="sky-hero-shadow px-2 pb-2 pt-1 text-center">
-                  {isMyLocation && <p className="text-sm text-white/85">{T.t("myLocation")}</p>}
-                  <h1 className="text-[28px] font-medium leading-tight tracking-tight md:text-[32px]">
+                  {/* Opaque tints, never white/alpha: the shadow paints beneath
+                      the glyphs, so a translucent fill lets it bleed through
+                      the strokes and makes the text look dirty. */}
+                  {isMyLocation && <p className="text-sm text-[#e8f1fb]">{T.t("myLocation")}</p>}
+                  <h1 className="text-[28px] font-medium leading-tight tracking-tight text-white md:text-[32px]">
                     {active.name}
                   </h1>
                   <div className="mt-0.5 flex items-start justify-center">
                     <span
-                      className="font-thin leading-[0.94] tracking-[-0.03em]"
+                      className="font-thin leading-[0.94] tracking-[-0.03em] text-white"
                       style={{ fontSize: "clamp(68px, 19vw, 104px)" }}
                     >
                       {toDisplayTemp(cur.main.temp)}
                     </span>
                     <span
-                      className="font-thin leading-none text-white/90"
+                      className="font-thin leading-none text-[#e8f1fb]"
                       style={{ fontSize: "clamp(26px, 7vw, 38px)" }}
                     >
                       {tempSuffix}
@@ -659,9 +662,9 @@ export function WeatherApp() {
                   </div>
                   {/* High/low inline: stacked single characters (最 over 高) read
                    as broken type at this size. */}
-                  <div className="mt-1.5 flex items-baseline justify-center gap-4 text-[15px] text-white/85">
+                  <div className="mt-1.5 flex items-baseline justify-center gap-4 text-[15px] text-[#e1edf9]">
                     <span className="flex items-baseline gap-1.5">
-                      <span className="text-white/65">{T.t("high")}</span>
+                      <span className="text-[#e1edf9]">{T.t("high")}</span>
                       <span className="text-[17px] font-medium tabular-nums text-white">
                         {toDisplayTemp(todayHi)}
                         {tempSuffix}
@@ -669,14 +672,14 @@ export function WeatherApp() {
                     </span>
                     <span className="h-3.5 w-px self-center bg-white/25" aria-hidden />
                     <span className="flex items-baseline gap-1.5">
-                      <span className="text-white/65">{T.t("low")}</span>
+                      <span className="text-[#e1edf9]">{T.t("low")}</span>
                       <span className="text-[17px] font-medium tabular-nums text-white">
                         {toDisplayTemp(todayLo)}
                         {tempSuffix}
                       </span>
                     </span>
                   </div>
-                  <p className="mt-1.5 text-[15px] text-white/85">
+                  <p className="mt-1.5 text-[15px] text-[#e8f1fb]">
                     {T.t("feelsLikeInline")}
                     {toDisplayTemp(cur.main.feels_like)}
                     {tempSuffix}

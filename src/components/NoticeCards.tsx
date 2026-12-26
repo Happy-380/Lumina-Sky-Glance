@@ -23,6 +23,7 @@ const KIND_ICON: Record<Highlight["kind"], React.ReactNode> = {
   tempDrop: <TrendingDown className="h-4 w-4" />,
   tempRise: <TrendingUp className="h-4 w-4" />,
   rain: <CloudRain className="h-4 w-4" />,
+  precip: <CloudRain className="h-4 w-4" />,
   storm: <CloudLightning className="h-4 w-4" />,
   snow: <Snowflake className="h-4 w-4" />,
   heat: <ThermometerSun className="h-4 w-4" />,
@@ -65,9 +66,7 @@ function NoticeShell({
     <div
       data-glass-card
       className={`sky-card relative min-w-0 overflow-hidden ${
-        onClick
-          ? "cursor-pointer transition duration-200 ease-out"
-          : ""
+        onClick ? "cursor-pointer transition duration-200 ease-out" : ""
       }`}
       style={{ gridArea: area }}
       onClick={onClick}

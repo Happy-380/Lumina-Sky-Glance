@@ -1,5 +1,6 @@
 import type { Lang } from "@/lib/i18n";
 import type { OMHour } from "@/lib/openmeteo";
+import { precipSummaryKind } from "@/lib/precip";
 
 /**
  * 天气重点 — the one thing worth knowing about the day in front of you.
@@ -15,7 +16,7 @@ import type { OMHour } from "@/lib/openmeteo";
  */
 
 export type HighlightKind =
-  "tempDrop" | "tempRise" | "rain" | "snow" | "storm" | "wind" | "heat" | "cold" | "fog";
+  "tempDrop" | "tempRise" | "rain" | "snow" | "storm" | "wind" | "heat" | "cold" | "fog" | "precip";
 
 export interface Highlight {
   kind: HighlightKind;
@@ -110,8 +111,13 @@ export function buildHighlight(args: {
   if (wet.length) {
     const peak = Math.max(...wet.map((h) => h.pop));
     const pct = `${Math.round(peak * 100)}%`;
-    const snowing = wet.some((h) => h.code >= 71 && h.code <= 86);
-    if (snowing)
+    /* Only call the whole day "snow" when every wet hour is snow, and "rain"
+       only when every wet hour is rain. The old `some(code 71–86)` check
+       looked at a single snowy hour inside a rainy day (or a rain/snow mix)
+       and reported the entire event as 降雪. Mixed / uncertain hours now use
+       the neutral word 降水 instead of guessing. */
+    const wetKind = precipSummaryKind(wet);
+    if (wetKind === "snow")
       return {
         kind: "snow",
         day: which,
@@ -119,7 +125,7 @@ export function buildHighlight(args: {
         label: zh ? "降雪概率" : "Snow chance",
         text: zh ? `${when}有雪，降水概率 ${pct}。` : `Snow ${when}, ${pct} chance.`,
       };
-    if (wet.some((h) => h.code >= 95))
+    if (wetKind === "rain" && wet.some((h) => h.code >= 95))
       return {
         kind: "storm",
         day: which,
@@ -129,14 +135,24 @@ export function buildHighlight(args: {
           ? `${when}可能有雷雨，降水概率 ${pct}。`
           : `Thunderstorms possible ${when}, ${pct} chance.`,
       };
+    if (wetKind === "rain")
+      return {
+        kind: "rain",
+        day: which,
+        value: pct,
+        label: zh ? "降雨概率" : "Rain chance",
+        text: zh
+          ? `${when}有雨，降水概率 ${pct}，记得带伞。`
+          : `Rain ${when}, ${pct} chance. Bring an umbrella.`,
+      };
     return {
-      kind: "rain",
+      kind: "precip",
       day: which,
       value: pct,
-      label: zh ? "降雨概率" : "Rain chance",
+      label: zh ? "降水概率" : "Precip chance",
       text: zh
-        ? `${when}有雨，降水概率 ${pct}，记得带伞。`
-        : `Rain ${when}, ${pct} chance. Bring an umbrella.`,
+        ? `${when}有降水，降水概率 ${pct}，出门记得带伞。`
+        : `Precipitation ${when}, ${pct} chance.`,
     };
   }
 

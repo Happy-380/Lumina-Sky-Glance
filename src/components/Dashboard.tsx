@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Cloud, Droplet, Wind as WindIcon, CalendarDays } from "lucide-react";
+import { Cloud, Droplet, Snowflake, Wind as WindIcon, CalendarDays } from "lucide-react";
 import type { CurrentWeather, DailySummary } from "@/lib/weather";
 import { weatherImageFromIcon } from "@/lib/weather";
 import type { OMHour, OMDay } from "@/lib/openmeteo";
@@ -19,9 +19,16 @@ import { temperatureStrokeColor } from "@/components/MetricDetail";
 import { AlertCard, HighlightCard } from "@/components/NoticeCards";
 import { MoonCard } from "@/components/MoonCard";
 import { MapCard } from "@/components/MapCard";
-import { PrecipColumn, PrecipDayBars, WindBand, WindSpark } from "@/components/Strips";
+import { PrecipColumn, PrecipDayBars, PrecipIcon, WindBand, WindSpark } from "@/components/Strips";
 import { Tile, type TileCtx } from "@/components/WeatherCards";
 import { Segmented, type SegmentedItem } from "@/lib/segmented";
+import {
+  combinePrecipKinds,
+  precipIconKind,
+  precipKindOf,
+  precipSummaryKind,
+  type PrecipKind,
+} from "@/lib/precip";
 import sunriseIcon from "@/assets/images/sunrise.png";
 import sunsetIcon from "@/assets/images/sunset.png";
 
@@ -129,15 +136,23 @@ export function Dashboard({
     const mm = new Array(12).fill(0) as number[];
     const daylight = new Array(12).fill(false) as boolean[];
     const isNow = new Array(12).fill(false) as boolean[];
+    const kinds = Array.from({ length: 12 }, () => [] as PrecipKind[]);
     for (const h of dayHours(dt)) {
       const localHour = new Date((h.dt + tz) * 1000).getUTCHours();
       const b = Math.min(11, Math.floor(localHour / 2));
       mm[b] += h.precip ?? 0;
+      const kind = precipKindOf(h);
+      if (kind) kinds[b].push(kind);
       const lit = day?.sunrise && day?.sunset ? h.dt >= day.sunrise && h.dt < day.sunset : h.isDay;
       if (lit) daylight[b] = true;
       if (cur.dt >= h.dt && cur.dt < h.dt + 3600) isNow[b] = true;
     }
-    return mm.map((value, i) => ({ mm: value, day: daylight[i], now: isNow[i] }));
+    return mm.map((value, i) => ({
+      mm: value,
+      day: daylight[i],
+      now: isNow[i],
+      kind: combinePrecipKinds(kinds[i]),
+    }));
   };
 
   /* One scale for every wind row, so a calm day and a windy day don't draw the
@@ -189,10 +204,28 @@ export function Dashboard({
     return `${desc.charAt(0).toUpperCase() + desc.slice(1)} conditions today. Wind gusts up to ${v.toFixed(0)} ${windUnit}.`;
   }, [cur, hourly, zh, windUnit, unitSettings.wind]);
 
+  /* The precipitation panel's own label follows the next-24h phase. Only an
+     unambiguous all-snow / all-rain window gets that word; a mixed window
+     stays generic so the heading can never contradict the white and violet
+     bars beneath it. */
+  const precipWindow = precipSummaryKind(hourly);
+  const precipModeIcon =
+    precipWindow === "snow" ? <Snowflake className="h-4 w-4" /> : <Droplet className="h-4 w-4" />;
+
   const modes: Array<SegmentedItem<Mode>> = [
-    { value: "weather", icon: <Cloud className="h-4 w-4" />, label: "", ariaLabel: T.t("modeWeather") },
-    { value: "precip", icon: <Droplet className="h-4 w-4" />, label: "", ariaLabel: T.t("modePrecip") },
-    { value: "wind", icon: <WindIcon className="h-4 w-4" />, label: "", ariaLabel: T.t("modeWind") },
+    {
+      value: "weather",
+      icon: <Cloud className="h-4 w-4" />,
+      label: "",
+      ariaLabel: T.t("modeWeather"),
+    },
+    { value: "precip", icon: precipModeIcon, label: "", ariaLabel: T.t("modePrecip") },
+    {
+      value: "wind",
+      icon: <WindIcon className="h-4 w-4" />,
+      label: "",
+      ariaLabel: T.t("modeWind"),
+    },
   ];
 
   const heading = {
@@ -200,7 +233,19 @@ export function Dashboard({
       title: T.t("conditions"),
       sub: `${T.t("tempSub")} (${tempUnit === "f" ? "°F" : "°C"})`,
     },
-    precip: { title: T.t("modePrecip"), sub: T.t("precipSub") },
+    precip: {
+      title: T.t("modePrecip"),
+      sub:
+        precipWindow === "snow"
+          ? zh
+            ? "强度 · 降雪概率"
+            : "Intensity · Snow chance"
+          : precipWindow === "rain"
+            ? T.t("precipSub")
+            : zh
+              ? "强度 · 降水概率"
+              : "Intensity · Precipitation chance",
+    },
     wind: { title: T.t("modeWind"), sub: `${T.t("windSubSpeed")}（${windUnit}）· ${T.t("gusts")}` },
   }[mode];
 
@@ -300,7 +345,9 @@ export function Dashboard({
                       </>
                     )}
 
-                    {mode === "precip" && <PrecipColumn pct={pct} showDrop={pct > 0} />}
+                    {mode === "precip" && (
+                      <PrecipColumn pct={pct} showDrop={pct > 0} kind={precipKindOf(h)} />
+                    )}
 
                     {mode === "wind" && (
                       <span className="flex items-center justify-center text-[17px] font-medium leading-none">
@@ -338,6 +385,9 @@ export function Dashboard({
               const leftPct = ((d.min - rangeMin) / (rangeMax - rangeMin || 1)) * 100;
               const widthPct = ((d.max - d.min) / (rangeMax - rangeMin || 1)) * 100;
               const pop = Math.round((d.pop ?? 0) * 100);
+              /* Daily probability icon: any snow in the day turns the droplet
+                 into a snowflake; a rain/snow mix day also keeps the flake. */
+              const dayPrecipKind = mode === "precip" ? precipIconKind(dayHours(d.dt)) : null;
               return (
                 <div
                   key={d.dt}
@@ -415,7 +465,7 @@ export function Dashboard({
                         )}
                       </span>
                       <span className="flex w-11 shrink-0 items-center gap-1 text-sm text-white">
-                        <Droplet className="h-3 w-3 fill-[var(--weather-rain)] text-[var(--weather-rain)]" />
+                        <PrecipIcon kind={dayPrecipKind} />
                         {pop}%
                       </span>
                     </div>

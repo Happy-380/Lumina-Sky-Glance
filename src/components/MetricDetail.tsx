@@ -23,6 +23,7 @@ import { weatherImageForWmo } from "@/lib/openmeteo";
 import { formatTimeL, formatHourL, type Lang } from "@/lib/i18n";
 import { categoryLabel } from "@/lib/aqi";
 import { temperatureStrokeColor } from "@/lib/temperature-color";
+import { precipColor, precipKindOf } from "@/lib/precip";
 import { sunDay, solarAltitude, localMidnight } from "@/lib/sun";
 import { AveragePanel } from "@/components/AveragePanel";
 import { Segmented } from "@/lib/segmented";
@@ -191,6 +192,7 @@ function Chart({
   valueToStrokeColor,
   areaGradient,
   dimPast,
+  barColor,
 }: {
   points: { h: number; v: number }[];
   /** Second series drawn as a dashed curve on the same scale — the temperature
@@ -209,6 +211,8 @@ function Chart({
   areaGradient?: { offset: string; color: string }[];
   /** Shade the elapsed part of the day, leaving the forecast bright. */
   dimPast?: boolean;
+  /** Optional per-bar fill (used to colour rain / sleet / snow bars). */
+  barColor?: (point: { h: number; v: number }) => string | undefined;
   /** 小时数据：scrub 时用来匹配图标和显示时刻 */
   dayHours?: OMHour[];
   /** 把「小时数」(0–23，chartHourLabel 内部会基于当天 0 点还原成"X时")格式化的函数 */
@@ -676,7 +680,7 @@ function Chart({
                   y={y(point.v)}
                   width="10"
                   height={Math.max(height - y(point.v), 0)}
-                  fill={color}
+                  fill={barColor?.(point) ?? color}
                   opacity="0.82"
                   rx="2"
                 />
@@ -1380,6 +1384,9 @@ export function MetricDetail({
       const total = dayHours.reduce((sum, hour) => sum + hour.precip, 0);
       const maximum = Math.max(...dayHours.map((hour) => hour.precip), 1);
       const totalConverted = convertPrecip(total, unitSettings.precipitation);
+      const kindByHour = new Map(
+        dayHours.map((hour) => [localParts(hour.dt, tz).hour, precipKindOf(hour)]),
+      );
       return (
         <div className="space-y-5">
           <TopValue
@@ -1414,7 +1421,7 @@ export function MetricDetail({
                 ],
                 [
                   copy("未来 24 小时", "Next 24 hours"),
-                  T.t("rain"),
+                  copy("降水", "Precipitation"),
                   `${totalConverted.value.toFixed(totalConverted.value >= 10 ? 0 : 1)} ${totalConverted.label}`,
                 ],
               ]}
@@ -1431,6 +1438,7 @@ export function MetricDetail({
               format={(value) => Math.round(value).toString()}
               nowHour={chartNowHour}
               bars
+              barColor={(point) => precipColor(kindByHour.get(point.h))}
               dayHours={dayHours}
               formatHour={chartHourLabel}
             />

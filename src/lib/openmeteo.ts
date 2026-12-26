@@ -12,6 +12,10 @@ export interface OMHour {
   feels: number;
   pop: number; // 0..1
   precip: number; // mm
+  /** Phase split from the same hourly model run, used for rain/sleet/snow. */
+  rain?: number; // mm
+  showers?: number; // mm
+  snowfall?: number; // cm
   wind: number;
   gust: number;
   windDeg: number;
@@ -170,7 +174,7 @@ export async function getOpenMeteo(
   const windUnit = units === "metric" ? "ms" : "mph";
   const url =
     `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
-    `&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,visibility,uv_index,cloud_cover,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,pressure_msl,is_day` +
+    `&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,visibility,uv_index,cloud_cover,precipitation_probability,precipitation,rain,showers,snowfall,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,pressure_msl,is_day` +
     `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,wind_direction_10m_dominant,uv_index_max,sunrise,sunset` +
     `&forecast_days=10&timeformat=unixtime&timezone=auto` +
     `&temperature_unit=${tempUnit}&wind_speed_unit=${windUnit}`;
@@ -190,6 +194,9 @@ export async function getOpenMeteo(
       feels: h.apparent_temperature?.[i] ?? h.temperature_2m[i] ?? 0,
       pop: (h.precipitation_probability?.[i] ?? 0) / 100,
       precip: h.precipitation?.[i] ?? 0,
+      rain: h.rain?.[i],
+      showers: h.showers?.[i],
+      snowfall: h.snowfall?.[i],
       wind: h.wind_speed_10m[i] ?? 0,
       gust: h.wind_gusts_10m?.[i] ?? 0,
       windDeg: h.wind_direction_10m[i] ?? 0,
