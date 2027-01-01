@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, Link } from "@tanstack/react-router";
 import {
@@ -100,7 +101,9 @@ export function CityListPanel({
     <div
       className={
         embedded
-          ? "flex min-w-0 flex-col"
+          ? /* Fills the overlay panel: the header and the search field keep
+               their height, the city list takes the rest and scrolls. */
+            "flex min-h-0 min-w-0 flex-1 flex-col"
           : "mx-auto flex min-h-screen w-full max-w-2xl min-w-0 flex-col px-4 pb-10 pt-4 md:px-6"
       }
     >
@@ -302,6 +305,101 @@ export function CityList() {
     >
       <CityListPanel />
     </div>
+  );
+}
+
+/* The overlay stays mounted for the length of its exit transition, so closing
+   is the entrance played backwards instead of the panel disappearing. */
+const EXIT_MS = 440;
+
+/** True on the widest layout (the one that gets the side panel). */
+function useWideLayout() {
+  const [wide, setWide] = useState(true);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const sync = () => setWide(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+  return wide;
+}
+
+/**
+ * The city list as an overlay, opened by the top-left button on every layout.
+ * Wide screens get a floating rounded glass panel that slides in from the left;
+ * phones and portrait tablets get a sheet that rises from the bottom. Both read
+ * from the same `CityListPanel`, so the two never drift apart.
+ */
+export function CityOverlay({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const lang = useMemo(() => detectLang(), []);
+  const T = useMemo(() => makeT(lang), [lang]);
+  const wide = useWideLayout();
+  const [mounted, setMounted] = useState(open);
+  const [shown, setShown] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      /* Two frames with the panel still closed. Mounting it already open paints
+         the final position first and the transition never runs; one frame is
+         not enough either, because React commits inside the first frame, before
+         the browser has painted the closed state. */
+      let inner = 0;
+      const outer = requestAnimationFrame(() => {
+        inner = requestAnimationFrame(() => setShown(true));
+      });
+      return () => {
+        cancelAnimationFrame(outer);
+        cancelAnimationFrame(inner);
+      };
+    }
+    setShown(false);
+    const t = setTimeout(() => setMounted(false), EXIT_MS);
+    return () => clearTimeout(t);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  if (!mounted) return null;
+
+  return createPortal(
+    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true">
+      <button
+        data-glass-ignore
+        data-open={shown}
+        onClick={onClose}
+        aria-label={T.t("close")}
+        className="city-scrim absolute inset-0 h-full w-full bg-black/40 backdrop-blur-sm"
+      />
+      {wide ? (
+        /* Floating card: inset from every edge so all four corners are round,
+           over the live sky rather than a flat black sheet. The tint is opaque
+           enough that white copy stays readable on a bright daytime sky and
+           still lets the sky's colour through as glass. */
+        <aside
+          data-open={shown}
+          className="city-panel city-panel-left absolute bottom-3 left-3 top-3 flex w-[380px] flex-col overflow-hidden rounded-[28px] border border-white/15 bg-[rgba(10,16,26,0.66)] p-3 text-white shadow-[0_28px_80px_rgba(0,0,0,0.5)] backdrop-blur-2xl"
+        >
+          <CityListPanel embedded onClose={onClose} />
+        </aside>
+      ) : (
+        <aside
+          data-open={shown}
+          className="city-panel city-panel-up absolute inset-x-0 bottom-0 flex h-[88dvh] flex-col overflow-hidden rounded-t-[28px] border border-b-0 border-white/15 bg-[rgba(12,18,28,0.62)] px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 text-white shadow-[0_-18px_60px_rgba(0,0,0,0.5)] backdrop-blur-2xl"
+        >
+          <CityListPanel embedded onClose={onClose} />
+        </aside>
+      )}
+    </div>,
+    document.body,
   );
 }
 

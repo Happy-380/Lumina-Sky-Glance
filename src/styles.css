@@ -766,6 +766,84 @@ html {
   }
 }
 
+/* ---------------------------------------------------------------------------
+   Sky backdrop crossfade
+
+   The gradient and its picture used to be rewritten in place (`background:` /
+   `src`), which is a hard cut: one frame of the old sky, the next of the new
+   one — most visible when switching between a sunny and a rainy city. The new
+   sky is now painted underneath and the outgoing one fades away on top, so the
+   change reads as a change of light rather than a switch. Long and close to
+   linear on purpose: a fast fade on a full-viewport image reads as a flicker.
+   --------------------------------------------------------------------------- */
+.sky-fade-out {
+  animation: sky-fade 0.9s var(--ease-in-out) both;
+  will-change: opacity;
+}
+
+@keyframes sky-fade {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   City list overlay
+
+   Wide screens get a floating panel (rounded on all four corners) that slides
+   in from the left edge; phones and portrait tablets get a sheet that rises
+   from the bottom. Only transform + opacity move, and both play in reverse on
+   close — the overlay stays mounted for the length of the exit.
+   --------------------------------------------------------------------------- */
+.city-panel {
+  will-change: transform, opacity;
+  transition:
+    transform 0.42s var(--ease-drawer),
+    opacity 0.26s var(--ease-out);
+}
+
+.city-panel-left {
+  transform: translate3d(-112%, 0, 0);
+  opacity: 0;
+}
+
+.city-panel-left[data-open="true"] {
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+}
+
+/* Opacity stays 1 here: the round top corners have to appear with the sheet,
+   not fade in after it has already covered the page. */
+.city-panel-up {
+  transform: translate3d(0, 104%, 0);
+}
+
+.city-panel-up[data-open="true"] {
+  transform: translate3d(0, 0, 0);
+}
+
+.city-scrim {
+  opacity: 0;
+  transition: opacity 0.28s var(--ease-out);
+}
+
+.city-scrim[data-open="true"] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sky-fade-out {
+    animation-duration: 0.01ms;
+  }
+  .city-panel,
+  .city-scrim {
+    transition-duration: 0.01ms;
+  }
+}
+
 .dark {
   --background: oklch(0.129 0.042 264.695);
   --foreground: oklch(0.984 0.003 247.858);

@@ -37,7 +37,7 @@ import { getAirQuality } from "@/lib/openmeteo";
 import { getAlerts } from "@/lib/alerts";
 import { Dashboard } from "@/components/Dashboard";
 import { AlertSheet } from "@/components/NoticeCards";
-import { CityListPanel } from "@/components/CityList";
+import { CityOverlay } from "@/components/CityList";
 import { UnitSettingsSheet } from "@/components/UnitSettings";
 import { MetricDetail, type MetricKey } from "@/components/MetricDetail";
 import logoMark from "@/assets/icons/logo.png";
@@ -446,51 +446,13 @@ export function WeatherApp() {
          the horizontal crop is centred. No ratio maths, no blurred padding
          band below the picture. The weather gradient underneath is the
          loading/fallback colour. */}
-      <div
-        aria-hidden
-        data-lsg-backdrop
-        className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
-        style={{ background: bg }}
-      >
-        {hydrated && bgImage && (
-          <img
-            alt=""
-            src={bgImage}
-            draggable={false}
-            className="absolute inset-0 h-full w-full select-none object-cover"
-            style={{ objectPosition: "50% 0%" }}
-          />
-        )}
-        {/* Sky depth: a soft scrim at the zenith lifts the hero's contrast on
-           every weather; without a picture a base vignette also grounds the
-           footer. */}
-        <div
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background: bgImage
-              ? "linear-gradient(to bottom, rgba(4,8,16,0.22), rgba(4,8,16,0) 340px)"
-              : "linear-gradient(to bottom, rgba(4,8,16,0.22), rgba(4,8,16,0) 340px), linear-gradient(to top, rgba(4,8,16,0.34), rgba(4,8,16,0) 460px)",
-          }}
-        />
-      </div>
+      <SkyBackdrop gradient={bg} image={hydrated ? bgImage : undefined} />
       <div className="page-enter relative z-10 min-h-screen w-full overflow-x-hidden text-white">
-        {/* Wide-screen city list drawer. Portaled to body so the .page-enter
-         transform on this page can't become its containing block. */}
-        {drawerOpen &&
-          createPortal(
-            <div className="fixed inset-0 z-50 hidden lg:block">
-              <button
-                className="absolute inset-0 bg-black/40 backdrop-blur-sm"
-                data-glass-ignore
-                onClick={() => setDrawerOpen(false)}
-                aria-label={T.t("back")}
-              />
-              <aside className="absolute inset-y-0 left-0 flex w-[380px] max-w-[85vw] flex-col overflow-hidden border-r border-white/15 bg-black/45 p-4 text-white backdrop-blur-2xl shadow-2xl">
-                <CityListPanel embedded onClose={() => setDrawerOpen(false)} />
-              </aside>
-            </div>,
-            document.body,
-          )}
+        {/* City list overlay, opened from the top-left button on every layout:
+         a floating panel on wide screens, a bottom sheet on phones and
+         portrait tablets. Portaled to body so the `.page-enter` transform on
+         this page can't become its containing block. */}
+        {hydrated && <CityOverlay open={drawerOpen} onClose={() => setDrawerOpen(false)} />}
         {/* Corner controls. Portaled to <body>: `.page-enter` keeps
          `will-change: transform`, which would trap `position: fixed` inside the
          page box and drag the buttons along with the content column. */}
@@ -614,9 +576,9 @@ export function WeatherApp() {
           className="page-shift relative mx-auto flex min-h-screen w-full min-w-0 max-w-2xl flex-col px-4 pb-6 pt-14 md:px-6 lg:max-w-[86rem] lg:pb-8"
           data-band={status.text ? "true" : "false"}
         >
-          {/* Top bar. On phones the city list lives in the floating bar at the
-           bottom (where the thumb is); on wide screens it opens the side
-           panel, so only then does a top-left control appear. */}
+          {/* Top bar. The city list button sits at the top left on every
+           layout: a side panel on wide screens, a bottom sheet on phones and
+           portrait tablets (see CityOverlay). */}
           <main className="flex min-w-0 flex-1 flex-col gap-4">
             {!dashboardReady && !current.isError && (
               <div className="flex flex-col items-center justify-center gap-3 py-24">
@@ -782,6 +744,102 @@ export function WeatherApp() {
         {unitsOpen && <UnitSettingsSheet onClose={() => setUnitsOpen(false)} />}
       </div>
     </>
+  );
+}
+
+/**
+ * The page backdrop: a weather gradient with an optional sky picture over it.
+ *
+ * Switching city (or day/night) used to rewrite the gradient and the `<img src>`
+ * in place, which the browser paints as a hard cut. Here the new sky is painted
+ * under the outgoing one and the outgoing layer fades away on top of it. A new
+ * picture is decoded before its fade starts, otherwise the transition would run
+ * against the bare gradient and the photo would pop in afterwards.
+ */
+function SkyBackdrop({ gradient, image }: { gradient: string; image?: string }) {
+  const [frame, setFrame] = useState<{ gradient: string; image?: string }>({ gradient, image });
+  const [outgoing, setOutgoing] = useState<{
+    gradient: string;
+    image?: string;
+    key: number;
+  } | null>(null);
+  const seq = useRef(0);
+
+  useEffect(() => {
+    if (frame.gradient === gradient && frame.image === image) return;
+    let cancelled = false;
+    const commit = () => {
+      if (cancelled) return;
+      setOutgoing({ ...frame, key: ++seq.current });
+      setFrame({ gradient, image });
+    };
+    if (!image || image === frame.image) {
+      commit();
+      return;
+    }
+    const probe = new Image();
+    probe.onload = commit;
+    probe.onerror = commit;
+    probe.src = image;
+    return () => {
+      cancelled = true;
+    };
+  }, [gradient, image, frame]);
+
+  /* The faded-out layer is dropped once its animation has finished — it sits at
+     opacity 0, so removing it can never show as a flash. */
+  useEffect(() => {
+    if (!outgoing) return;
+    const t = setTimeout(() => setOutgoing(null), 1000);
+    return () => clearTimeout(t);
+  }, [outgoing]);
+
+  return (
+    <div
+      aria-hidden
+      data-lsg-backdrop
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+      style={{ background: frame.gradient }}
+    >
+      {frame.image && (
+        <img
+          key={frame.image}
+          alt=""
+          src={frame.image}
+          draggable={false}
+          className="absolute inset-0 h-full w-full select-none object-cover"
+          style={{ objectPosition: "50% 0%" }}
+        />
+      )}
+      {outgoing && (
+        <div
+          key={outgoing.key}
+          className="sky-fade-out absolute inset-0"
+          style={{ background: outgoing.gradient }}
+        >
+          {outgoing.image && (
+            <img
+              alt=""
+              src={outgoing.image}
+              draggable={false}
+              className="absolute inset-0 h-full w-full select-none object-cover"
+              style={{ objectPosition: "50% 0%" }}
+            />
+          )}
+        </div>
+      )}
+      {/* Sky depth: a soft scrim at the zenith lifts the hero's contrast on
+         every weather; without a picture a base vignette also grounds the
+         footer. */}
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background: frame.image
+            ? "linear-gradient(to bottom, rgba(4,8,16,0.22), rgba(4,8,16,0) 340px)"
+            : "linear-gradient(to bottom, rgba(4,8,16,0.22), rgba(4,8,16,0) 340px), linear-gradient(to top, rgba(4,8,16,0.34), rgba(4,8,16,0) 460px)",
+        }}
+      />
+    </div>
   );
 }
 
