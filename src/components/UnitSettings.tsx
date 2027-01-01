@@ -12,7 +12,8 @@ import {
   type PressureUnit,
   type DistanceUnit,
 } from "@/lib/locations-store";
-import { detectLang, makeT } from "@/lib/i18n";
+import { makeT } from "@/lib/i18n";
+import { useBrowserLang } from "@/lib/use-browser-lang";
 
 const TEMP_OPTIONS: { value: TempUnit; labelZh: string; labelEn: string }[] = [
   { value: "celsius", labelZh: "°C（摄氏度）", labelEn: "°C" },
@@ -160,7 +161,7 @@ function UnitDropdown<T extends string>({
 }
 
 export function UnitSettingsSheet({ onClose }: { onClose: () => void }) {
-  const lang = useMemo(() => detectLang(), [""]);
+  const lang = useBrowserLang();
   const T = useMemo(() => makeT(lang), [lang]);
   const settings = useUnitSettings();
   const [local, setLocal] = useState<UnitSettings>(settings);

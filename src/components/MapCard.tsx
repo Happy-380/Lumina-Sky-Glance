@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Pause, Play, Plus, Minus, Crosshair } from "lucide-react";
+import { makeT } from "@/lib/i18n";
 
 /**
  * Weather map.
@@ -83,6 +84,7 @@ export function MapCard({
   area?: string;
   onClick?: () => void;
 }) {
+  const { t } = makeT(zh ? "zh" : "en");
   const [feed, setFeed] = useState<RadarFeed | null>(null);
   const [failed, setFailed] = useState(false);
   const [zoom, setZoom] = useState(6);
@@ -241,10 +243,10 @@ export function MapCard({
           </p>
         </div>
         <div className="flex shrink-0 gap-1">
-          <MapButton label="+" onClick={() => setZoom((z) => Math.min(z + 1, 9))}>
+          <MapButton label={t("zoomIn")} onClick={() => setZoom((z) => Math.min(z + 1, 9))}>
             <Plus className="h-3.5 w-3.5" />
           </MapButton>
-          <MapButton label="-" onClick={() => setZoom((z) => Math.max(z - 1, 3))}>
+          <MapButton label={t("zoomOut")} onClick={() => setZoom((z) => Math.max(z - 1, 3))}>
             <Minus className="h-3.5 w-3.5" />
           </MapButton>
         </div>
@@ -253,7 +255,7 @@ export function MapCard({
       <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/70 to-transparent px-3 pb-2.5 pt-6">
         <button
           onClick={() => setPlaying((p) => !p)}
-          aria-label={playing ? "pause" : "play"}
+          aria-label={t(playing ? "radarPause" : "radarPlay")}
           data-glass-ignore
           className="sky-chip flex h-7 w-7 shrink-0 items-center justify-center"
         >
@@ -268,7 +270,7 @@ export function MapCard({
             setPlaying(false);
             setIdx(Number(e.target.value));
           }}
-          aria-label="time"
+          aria-label={t("radarTime")}
           className="radar-range h-1 min-w-0 flex-1"
         />
         <span className="shrink-0 text-[11px] tabular-nums text-white/85">{label}</span>

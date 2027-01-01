@@ -477,7 +477,7 @@ export function WeatherApp() {
                     onClick={() => setMenuOpen((v) => !v)}
                     data-glass-ignore
                     className="sky-chip inline-flex h-10 w-10 items-center justify-center text-white"
-                    aria-label="Menu"
+                    aria-label={T.t("menu")}
                   >
                     <MoreHorizontal className="h-4 w-4" />
                   </button>
@@ -663,22 +663,8 @@ export function WeatherApp() {
                   onOpen={setDetail}
                 />
 
-                <footer className="space-y-0.5 pb-12 pt-2 text-center text-xs leading-relaxed text-white/55 lg:pb-2">
-                  <div className="flex flex-col items-center gap-1 pb-2">
-                    <img
-                      src={logoMark}
-                      alt="Lumina Sky Glance"
-                      className="h-11 w-11 select-none object-contain opacity-90 drop-shadow-[0_2px_10px_rgba(0,0,0,0.22)]"
-                      draggable={false}
-                    />
-                    <p className="text-[13px] font-medium tracking-wide text-white/75">
-                      Lumina Sky Glance
-                    </p>
-                  </div>
-                  <p>
-                    {T.t("dataFrom")} · {T.t("updated")} {formatTimeL(cur.dt, tz)}
-                  </p>
-                  <p className="text-white/40">{T.t("radarCredit")}</p>
+                <footer className="pb-12 pt-2 text-center text-xs leading-relaxed text-white/55 lg:pb-2">
+                  {T.t("updated")} {formatTimeL(cur.dt, tz)}
                 </footer>
               </>
             )}

@@ -30,7 +30,8 @@ import {
   makeId,
   type SavedLocation,
 } from "@/lib/locations-store";
-import { detectLang, makeT, formatTimeL } from "@/lib/i18n";
+import { makeT, formatTimeL } from "@/lib/i18n";
+import { useBrowserLang } from "@/lib/use-browser-lang";
 import { UnitSettingsSheet } from "@/components/UnitSettings";
 import { AboutSheet } from "@/components/AboutSheet";
 
@@ -42,7 +43,7 @@ export function CityListPanel({
   embedded?: boolean;
   onClose?: () => void;
 }) {
-  const lang = useMemo(() => detectLang(), []);
+  const lang = useBrowserLang();
   const T = useMemo(() => makeT(lang), [lang]);
   const owmLang = lang === "zh" ? "zh_cn" : "en";
   const navigate = useNavigate();
@@ -139,7 +140,7 @@ export function CityListPanel({
             onClick={() => setMenuOpen((v) => !v)}
             data-glass-ignore
             className="sky-chip inline-flex h-11 w-11 items-center justify-center text-white"
-            aria-label="Menu"
+            aria-label={T.t("menu")}
           >
             <MoreHorizontal className="h-4 w-4" />
           </button>
@@ -332,7 +333,7 @@ function useWideLayout() {
  * from the same `CityListPanel`, so the two never drift apart.
  */
 export function CityOverlay({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const lang = useMemo(() => detectLang(), []);
+  const lang = useBrowserLang();
   const T = useMemo(() => makeT(lang), [lang]);
   const wide = useWideLayout();
   const [mounted, setMounted] = useState(open);
@@ -475,7 +476,7 @@ function CityCard({
         <button
           onClick={onRemove}
           className="rounded-full bg-red-500/80 p-2 text-white"
-          aria-label="Remove"
+          aria-label={T.t("removeCity")}
         >
           <Trash2 className="h-4 w-4" />
         </button>

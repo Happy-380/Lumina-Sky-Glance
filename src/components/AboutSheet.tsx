@@ -6,6 +6,51 @@ import { makeT, type Lang } from "@/lib/i18n";
 
 const REPOSITORY = "https://github.com/Happy-380/Lumina-Sky-Glance";
 
+const DATA_SOURCES = [
+  {
+    name: { zh: "Open-Meteo", en: "Open-Meteo" },
+    url: "https://open-meteo.com/",
+    zh: "逐小时和多日预报、空气质量、城市搜索，以及用于气候平均值计算的历史天气。",
+    en: "Hourly and multi-day forecasts, air quality, city search, and historical weather used to calculate climate averages.",
+  },
+  {
+    name: { zh: "OpenWeather（OpenWeatherMap）", en: "OpenWeather (OpenWeatherMap)" },
+    url: "https://openweathermap.org/",
+    zh: "当前天气和天气状况、备用预报和空气污染数据、城市搜索及经纬度反查地名。",
+    en: "Current conditions, fallback weather forecasts and air pollution data, city search, and reverse geocoding.",
+  },
+  {
+    name: { zh: "中国天气网", en: "China Weather Network (weather.com.cn)" },
+    url: "https://www.weather.com.cn/",
+    zh: "匹配中国城市并读取可用的实况 AQI 和 PM₂.₅ 数据。",
+    en: "Matches Chinese cities and supplies observed AQI and PM₂.₅ where available.",
+  },
+  {
+    name: { zh: "中国中央气象台（NMC）", en: "China’s National Meteorological Center (NMC)" },
+    url: "https://www.nmc.cn/",
+    zh: "中国地区官方天气预警。",
+    en: "Official weather alerts in China.",
+  },
+  {
+    name: { zh: "美国国家气象局（NWS）", en: "U.S. National Weather Service (NWS)" },
+    url: "https://www.weather.gov/",
+    zh: "美国国家气象局覆盖区域的官方天气预警。",
+    en: "Official weather alerts in the U.S. National Weather Service coverage area.",
+  },
+  {
+    name: { zh: "RainViewer", en: "RainViewer" },
+    url: "https://www.rainviewer.com/",
+    zh: "降水雷达时间帧与地图叠加图层。",
+    en: "Precipitation radar frames and overlay tiles.",
+  },
+  {
+    name: { zh: "高德地图", en: "Amap (AutoNavi)" },
+    url: "https://www.amap.com/",
+    zh: "降水雷达使用的底图瓦片。",
+    en: "Basemap tiles beneath the precipitation radar overlay.",
+  },
+];
+
 export function AboutSheet({
   lang,
   onClose,
@@ -57,14 +102,29 @@ export function AboutSheet({
                 </div>
               </div>
 
-              <div className="mt-4 rounded-2xl border border-detail-line bg-detail-surface p-4 text-sm">
-                <h2 className="font-semibold">{zh ? "天气数据来源" : "Weather data sources"}</h2>
-                <p className="mt-1 text-detail-muted">
+              <section className="mt-4 rounded-2xl border border-detail-line bg-detail-surface p-4 text-sm">
+                <h2 className="font-semibold">{zh ? "数据来源" : "Data sources"}</h2>
+                <ul className="mt-1 divide-y divide-detail-line">
+                  {DATA_SOURCES.map((source) => (
+                    <li key={source.url} className="py-2.5">
+                      <a
+                        href={source.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-medium underline decoration-current/40 underline-offset-2 hover:decoration-current"
+                      >
+                        {source.name[lang]}
+                      </a>
+                      <p className="mt-0.5 text-detail-muted">{source[lang]}</p>
+                    </li>
+                  ))}
+                </ul>
+                <p className="border-t border-detail-line pt-2.5 text-detail-muted">
                   {zh
-                    ? "天气与空气质量数据来自 Open-Meteo 和 OpenWeather；部分地区的预警来自中国中央气象台或美国国家气象局。"
-                    : "Weather and air quality data come from Open-Meteo and OpenWeather. Regional alerts come from China's National Meteorological Center or the U.S. National Weather Service."}
+                    ? "授权后，浏览器定位提供设备坐标；月相等月球信息由应用本地计算。数据覆盖和可用性因地区而异。"
+                    : "With permission, browser geolocation supplies device coordinates. Lunar information such as moon phases is calculated locally. Data coverage and availability vary by region."}
                 </p>
-              </div>
+              </section>
 
               <a
                 href={REPOSITORY}

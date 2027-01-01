@@ -1,9 +1,12 @@
 export type Lang = "zh" | "en";
 
+export function languageFromTag(tag: string): Lang {
+  return /^zh(?:-|$)/i.test(tag.trim()) ? "zh" : "en";
+}
+
 export function detectLang(): Lang {
   if (typeof navigator === "undefined") return "en";
-  const l = (navigator.language || "en").toLowerCase();
-  return l.startsWith("zh") ? "zh" : "en";
+  return languageFromTag(navigator.language || "en");
 }
 
 type Dict = Record<string, { zh: string; en: string }>;
@@ -46,8 +49,25 @@ const D: Dict = {
     zh: "加载失败，请检查网络或 API Key。",
     en: "Failed to load weather. Check your API key or try again.",
   },
-  dataFrom: { zh: "数据来源 OpenWeather", en: "Data from OpenWeather" },
-  radarCredit: { zh: "雷达 RainViewer · 底图 高德", en: "Radar RainViewer · Basemap Amap" },
+  menu: { zh: "菜单", en: "Menu" },
+  removeCity: { zh: "移除城市", en: "Remove city" },
+  radarPlay: { zh: "播放雷达动画", en: "Play radar animation" },
+  radarPause: { zh: "暂停雷达动画", en: "Pause radar animation" },
+  radarTime: { zh: "雷达时间", en: "Radar time" },
+  zoomIn: { zh: "放大", en: "Zoom in" },
+  zoomOut: { zh: "缩小", en: "Zoom out" },
+  pageNotFound: { zh: "找不到页面", en: "Page not found" },
+  pageNotFoundHint: {
+    zh: "你要访问的页面不存在，或已移至其他位置。",
+    en: "The page you're looking for doesn't exist or has been moved.",
+  },
+  pageLoadError: { zh: "页面未能加载", en: "This page didn't load" },
+  pageLoadErrorHint: {
+    zh: "页面暂时出了点问题。请刷新重试，或返回首页。",
+    en: "Something went wrong. Try refreshing or go back to the home page.",
+  },
+  retryPage: { zh: "重试", en: "Try again" },
+  goHome: { zh: "返回首页", en: "Go home" },
   add: { zh: "添加", en: "Add" },
   weatherTitle: { zh: "天气", en: "Weather" },
   editList: { zh: "编辑列表", en: "Edit List" },
