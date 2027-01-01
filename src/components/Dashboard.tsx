@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Cloud, Droplet, Snowflake, Wind as WindIcon, CalendarDays } from "lucide-react";
 import type { CurrentWeather, DailySummary } from "@/lib/weather";
 import { weatherImageFromIcon } from "@/lib/weather";
@@ -97,6 +97,7 @@ export function Dashboard({
   onOpen: (m: MetricKey) => void;
 }) {
   const [mode, setMode] = useState<Mode>("weather");
+  const hourlyDrag = useRef<{ pointerId: number; x: number } | null>(null);
   const zh = lang === "zh";
 
   const tempUnit = resolveTemperatureUnit(unitSettings, units);
@@ -280,7 +281,34 @@ export function Dashboard({
         {/* The strip. 天气 stays a row of icons; 降水 becomes the reference's
            column chart and 风 a band chart, so the three readouts no longer
            look like the same widget with different numbers in it. */}
-        <div className="scrollbar-none overflow-x-auto pb-1">
+        <div
+          className="scrollbar-none select-none overflow-x-auto pb-1 [@media(any-pointer:fine)]:not-data-[dragging]:cursor-grab data-[dragging]:cursor-grabbing"
+          role="region"
+          aria-label={heading.title}
+          tabIndex={0}
+          onPointerDown={(event) => {
+            if (event.pointerType !== "mouse" || event.button !== 0) return;
+            const strip = event.currentTarget;
+            if (strip.scrollWidth <= strip.clientWidth) return;
+            strip.setPointerCapture(event.pointerId);
+            hourlyDrag.current = {
+              pointerId: event.pointerId,
+              x: event.clientX,
+            };
+            strip.dataset.dragging = "";
+          }}
+          onPointerMove={(event) => {
+            const drag = hourlyDrag.current;
+            if (drag?.pointerId !== event.pointerId) return;
+            event.currentTarget.scrollLeft += drag.x - event.clientX;
+            drag.x = event.clientX;
+          }}
+          onLostPointerCapture={(event) => {
+            if (hourlyDrag.current?.pointerId !== event.pointerId) return;
+            hourlyDrag.current = null;
+            delete event.currentTarget.dataset.dragging;
+          }}
+        >
           <div
             className={`relative ${mode === "wind" ? "flex flex-col" : ""}`}
             style={{ minWidth: `${hourly.length * 4.25}rem` }}
@@ -335,6 +363,7 @@ export function Dashboard({
                               : weatherImageForWmo(h.code, !h.isDay)
                           }
                           alt=""
+                          draggable={false}
                           className="hour-icon h-8 w-8 object-contain"
                         />
                         <span className="text-[15px] font-medium">
