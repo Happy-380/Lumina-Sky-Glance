@@ -21,7 +21,6 @@ import {
   useUnitSettings,
   useFontPref,
   setFontPref,
-  setUnitsPref,
   resolveTemperatureUnit,
   type UnitSettings,
   addLocation,
@@ -155,25 +154,6 @@ export function CityListPanel({
                 <Pencil className="h-4 w-4" />
                 {editing ? T.t("done") : T.t("editList")}
               </button>
-              <div className="h-px bg-white/10" />
-              <MenuRow
-                label={T.t("celsius")}
-                mark="°C"
-                checked={units === "metric"}
-                onClick={() => {
-                  setUnitsPref("metric");
-                  setMenuOpen(false);
-                }}
-              />
-              <MenuRow
-                label={T.t("fahrenheit")}
-                mark="°F"
-                checked={units === "imperial"}
-                onClick={() => {
-                  setUnitsPref("imperial");
-                  setMenuOpen(false);
-                }}
-              />
               <div className="h-px bg-white/10" />
               <button
                 onClick={() => {

@@ -18,7 +18,6 @@ import {
   useUnits,
   useUnitSettings,
   useFontPref,
-  setUnitsPref,
   setFontPref,
   setActiveId,
   makeId,
@@ -496,25 +495,6 @@ export function WeatherApp() {
                         onClick={() => {
                           setMenuOpen(false);
                           locate();
-                        }}
-                      />
-                      <div className="h-px bg-white/10" />
-                      <MenuItem
-                        icon={<span className="w-4 text-center">°C</span>}
-                        label={T.t("celsius")}
-                        checked={units === "metric"}
-                        onClick={() => {
-                          setUnitsPref("metric");
-                          setMenuOpen(false);
-                        }}
-                      />
-                      <MenuItem
-                        icon={<span className="w-4 text-center">°F</span>}
-                        label={T.t("fahrenheit")}
-                        checked={units === "imperial"}
-                        onClick={() => {
-                          setUnitsPref("imperial");
-                          setMenuOpen(false);
                         }}
                       />
                       <div className="h-px bg-white/10" />
