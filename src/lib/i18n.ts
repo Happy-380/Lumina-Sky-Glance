@@ -137,6 +137,7 @@ const D: Dict = {
   gustsLabel: { zh: "阵风：", en: "Gusts: " },
   currentAqi: { zh: "当前 AQI 等级", en: "Current AQI level" },
   unitSettings: { zh: "单位", en: "Units" },
+  about: { zh: "关于", en: "About" },
   otherUnits: { zh: "其他单位", en: "Other Units" },
   restoreDefaults: { zh: "恢复默认值", en: "Restore Defaults" },
   restoreDefaultsDesc: {

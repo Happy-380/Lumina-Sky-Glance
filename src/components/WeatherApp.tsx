@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "@tanstack/react-router";
-import { Loader2, List, MoreHorizontal, Check, Pencil, Navigation } from "lucide-react";
+import { Loader2, List, MoreHorizontal, Check, Pencil, Navigation, Info } from "lucide-react";
 import {
   getCurrent,
   getForecast,
@@ -38,6 +38,7 @@ import { Dashboard } from "@/components/Dashboard";
 import { AlertSheet } from "@/components/NoticeCards";
 import { CityOverlay } from "@/components/CityList";
 import { UnitSettingsSheet } from "@/components/UnitSettings";
+import { AboutSheet } from "@/components/AboutSheet";
 import { MetricDetail, type MetricKey } from "@/components/MetricDetail";
 import logoMark from "@/assets/icons/logo.png";
 
@@ -78,6 +79,8 @@ export function WeatherApp() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [detail, setDetail] = useState<MetricKey | null>(null);
   const [unitsOpen, setUnitsOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const fontPref = useFontPref();
   const [alertsOpen, setAlertsOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -470,6 +473,7 @@ export function WeatherApp() {
 
                 <div className="relative pointer-events-auto" ref={menuRef}>
                   <button
+                    ref={menuButtonRef}
                     onClick={() => setMenuOpen((v) => !v)}
                     data-glass-ignore
                     className="sky-chip inline-flex h-10 w-10 items-center justify-center text-white"
@@ -523,6 +527,15 @@ export function WeatherApp() {
                         onClick={() => {
                           setFontPref("handwriting");
                           setMenuOpen(false);
+                        }}
+                      />
+                      <div className="h-px bg-white/10" />
+                      <MenuItem
+                        icon={<Info className="h-4 w-4" />}
+                        label={T.t("about")}
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setAboutOpen(true);
                         }}
                       />
                     </div>
@@ -722,6 +735,9 @@ export function WeatherApp() {
         )}
 
         {unitsOpen && <UnitSettingsSheet onClose={() => setUnitsOpen(false)} />}
+        {aboutOpen && (
+          <AboutSheet lang={lang} onClose={() => setAboutOpen(false)} returnFocus={menuButtonRef} />
+        )}
       </div>
     </>
   );

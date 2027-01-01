@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, Link } from "@tanstack/react-router";
@@ -11,6 +11,7 @@ import {
   Pencil,
   ChevronLeft,
   X,
+  Info,
 } from "lucide-react";
 import { geocode, type GeoCity } from "@/lib/weather";
 import { getOpenMeteo, weatherImageForWmo } from "@/lib/openmeteo";
@@ -31,6 +32,7 @@ import {
 } from "@/lib/locations-store";
 import { detectLang, makeT, formatTimeL } from "@/lib/i18n";
 import { UnitSettingsSheet } from "@/components/UnitSettings";
+import { AboutSheet } from "@/components/AboutSheet";
 
 /** Shared list UI. `embedded` renders it inside a panel (wide-screen drawer). */
 export function CityListPanel({
@@ -52,6 +54,8 @@ export function CityListPanel({
   const [editing, setEditing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [unitsOpen, setUnitsOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const fontPref = useFontPref();
 
   /* Typing used to fire one request per keystroke; a slow answer from the
@@ -131,6 +135,7 @@ export function CityListPanel({
         </h1>
         <div className="relative">
           <button
+            ref={menuButtonRef}
             onClick={() => setMenuOpen((v) => !v)}
             data-glass-ignore
             className="sky-chip inline-flex h-11 w-11 items-center justify-center text-white"
@@ -186,6 +191,18 @@ export function CityListPanel({
                   setMenuOpen(false);
                 }}
               />
+              <div className="h-px bg-white/10" />
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setAboutOpen(true);
+                }}
+                className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-white/10"
+              >
+                <Info className="h-4 w-4" />
+                {T.t("about")}
+              </button>
             </div>
           )}
         </div>
@@ -270,6 +287,9 @@ export function CityListPanel({
       </div>
 
       {unitsOpen && <UnitSettingsSheet onClose={() => setUnitsOpen(false)} />}
+      {aboutOpen && (
+        <AboutSheet lang={lang} onClose={() => setAboutOpen(false)} returnFocus={menuButtonRef} />
+      )}
     </div>
   );
 }
@@ -342,7 +362,7 @@ export function CityOverlay({ open, onClose }: { open: boolean; onClose: () => v
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !e.defaultPrevented) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
